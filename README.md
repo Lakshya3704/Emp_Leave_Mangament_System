@@ -204,13 +204,31 @@ Most recent recorded local run: backend **14/14 passed**, frontend **3/3 passed*
 
 ## Screenshots and demonstration
 
-No application screenshots were available in the workspace when this documentation was prepared. Capture and add genuine screenshots before submission:
+Screenshots below were supplied by the project owner. Duplicate captures were omitted. Contact-detail screens were left out of this public README to avoid publishing employee emails or phone numbers.
 
-- [ ] Login page
-- [ ] Admin dashboard and manager assignment page
-- [ ] Manager dashboard and team request review
-- [ ] Employee dashboard and leave request/status
-- [ ] Employee reimbursement form and request status
+### Login
+
+<p align="center"><img src="docs/screenshots/login.png" alt="Application login page" width="900"></p>
+
+### Employee registration
+
+<p align="center"><img src="docs/screenshots/employee-registration.png" alt="Employee registration page" width="900"></p>
+
+### Admin dashboard
+
+<p align="center"><img src="docs/screenshots/admin-dashboard.png" alt="Admin dashboard" width="900"></p>
+
+### Manager dashboard
+
+<p align="center"><img src="docs/screenshots/manager-dashboard.png" alt="Manager dashboard" width="900"></p>
+
+### Employee reimbursement requests
+
+<p align="center"><img src="docs/screenshots/employee-reimbursements.png" alt="Employee reimbursement request list" width="900"></p>
+
+### Employee leave application
+
+<p align="center"><img src="docs/screenshots/employee-apply-leave.png" alt="Employee leave application page" width="900"></p>
 
 ## Known limitations and future enhancements
 

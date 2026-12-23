@@ -131,13 +131,13 @@ The following five activities record work performed with Code0. “Independent v
 
 The repository remote is configured as `origin` at `https://github.com/Lakshya3704/Emp_Leave_Mangament_System.git`. Existing history was not rewritten; no branch was deleted, no force-push occurred, and no commit or push was made.
 
-The root `.gitignore` excludes `.env` and `.env.*` except `.env.example`, `node_modules`, build output, logs, and backend uploads. `backend/.env.example` and `frontend/.env.example` are present and use placeholders/config examples. The README now contains setup, architecture/database/workflow diagrams, role features, API overview, test commands, limitations, and screenshot placeholders because actual screenshots were unavailable.
+The root `.gitignore` excludes `.env` and `.env.*` except `.env.example`, `node_modules`, build output, logs, and backend uploads. `backend/.env.example` and `frontend/.env.example` are present and use placeholders/config examples. The README contains setup, architecture/database/workflow diagrams, role features, API overview, test commands, limitations, and six owner-provided UI screenshots under `docs/screenshots/`. Duplicate captures were omitted, and pages showing employee contact details were not added to the public README.
 
 The final Render preparation adds changes to `README.md`, `CODE0_DEVELOPMENT_REPORT.md`, `backend/server.js`, and `backend/tests/workflows.test.js`, and adds `.node-version` and `render.yaml`. No commit, push, or Render deploy has been performed.
 
 Suggested commit message: `deploy: prepare MERN app for Render`
 
-Before submission, review and commit the staged index removals and documentation. Rotate any real credential that was committed previously; current-tree removal does not erase Git history. Run the app against a disposable MongoDB database, add/run linting if required by the assignment, and capture genuine application screenshots.
+Before submission, review and commit the documentation and screenshot files. Rotate any real credential that was committed previously; current-tree removal does not erase Git history. Run the app against a disposable MongoDB database and add/run linting if required by the assignment. The screenshots in the README were supplied by the project owner; they were not captured during this QA run.
 
 ## Render deployment preparation
 
@@ -152,5 +152,5 @@ The Render service has **not** been created or deployed. Repository changes must
 - MongoDB-backed persistence and full live Admin/Manager/Employee browser workflows remain unverified.
 - No lint configuration or script exists.
 - Receipt files use local disk storage; production use needs durable private storage and backup/retention operations.
-- No screenshots or deployment link were available, so neither is claimed.
+- The README includes six owner-provided screenshots. No screenshots were independently captured during this QA run.
 - GitHub live contents/history could not be fetched for independent inspection; committed values should be treated as potentially exposed.
