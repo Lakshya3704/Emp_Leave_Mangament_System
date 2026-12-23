@@ -171,7 +171,7 @@ cd backend
 npm run seed
 ```
 
-The seed script only creates missing users, balances, and sample leave records. Existing records are preserved. Do not use production credentials for demo seeding.
+The seed script requires Admin and Manager emails/passwords and can create those two accounts without Employee seed configuration. To also create four sample Employees, set `SEED_EMPLOYEE_PASSWORD` and exactly four comma-separated `SEED_EMPLOYEE_EMAILS`; balances and sample leave requests are created for them. The script only creates missing records and preserves existing data. Do not use production credentials for demo seeding.
 
 ### Run the application
 
@@ -182,6 +182,17 @@ cd backend && npm run dev
 cd frontend && npm run dev
 ```
 
+### Deploy on Render
+
+The root `render.yaml` defines a single Node web service that installs both locked dependency sets, builds the React frontend, and serves the frontend and `/api` from the same origin. `.node-version` pins Node.js to 22.20.0.
+
+1. Commit and push the project to the existing GitHub repository.
+2. In Render, create a Blueprint from that existing repository and select `render.yaml`.
+3. When prompted, supply a production `MONGODB_URI` as a Render secret. Use a dedicated database/user and configure MongoDB Atlas network access for Render. Do not put credentials in `render.yaml` or commit a `.env` file.
+4. Let Render generate `JWT_SECRET`, deploy, then check `/api/health` at the assigned `onrender.com` URL.
+
+The Blueprint uses Render's Free web-service plan for a demo. Free services spin down after 15 minutes without traffic, then take time to wake. Their filesystem is ephemeral, so locally stored receipt files can disappear on restart, spin-down, or redeploy. Use private persistent storage and an appropriate paid plan before relying on receipt retention. No Render service or URL has been created yet.
+
 ## Testing and verification
 
 ```sh
@@ -189,7 +200,7 @@ cd backend && npm test
 cd frontend && npm test && npm run build
 ```
 
-Most recent recorded local run: backend **12/12 passed**, frontend **3/3 passed**, and Vite production build **passed**. Backend workflow tests stub Mongoose; they do not prove persistence against a running MongoDB. MongoDB was unavailable during the recorded run, so real database persistence and full browser workflows remain unverified. Neither package currently provides a lint script. See `CODE0_DEVELOPMENT_REPORT.md` for the full test scope and limitations.
+Most recent recorded local run: backend **13/13 passed**, frontend **3/3 passed**, and Vite production build **passed**. Admin and Manager seed logins were also verified against the configured MongoDB. Backend leave and reimbursement workflow tests stub Mongoose, so persistence of those request types has not been verified. Neither package currently provides a lint script. See `CODE0_DEVELOPMENT_REPORT.md` for the full test scope and limitations.
 
 ## Screenshots and demonstration
 
@@ -208,6 +219,7 @@ Known limitations from the current verification:
 - Real MongoDB persistence and live three-role browser workflows were not tested in this environment.
 - No lint command or lint configuration is present.
 - Receipt storage is local filesystem storage; production deployments need durable private storage and operational backup/retention policies.
+- The Render Blueprint uses a Free web service for demo deployment; its filesystem is ephemeral and receipts are not durable across restart, spin-down, or redeploy.
 - The public GitHub state and historical secret exposure could not be independently inspected from this workspace.
 
 Possible future work includes MongoDB-backed integration tests, frontend component/browser tests, a lint and CI workflow, audit events for user/assignment changes, and private object storage for receipts.

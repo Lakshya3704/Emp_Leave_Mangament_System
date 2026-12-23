@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import mongoose from "mongoose";
@@ -41,6 +42,14 @@ export const createApp = () => {
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", database: mongoose.connection.readyState === 1 ? "connected" : "disconnected" });
   });
+
+  const frontendDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../frontend/dist");
+  if (fs.existsSync(frontendDist)) {
+    app.use(express.static(frontendDist));
+    app.get(/^\/(?!(?:api|uploads)(?:\/|$)).*/, (_req, res, next) => {
+      res.sendFile(path.join(frontendDist, "index.html"), (error) => error && next(error));
+    });
+  }
 
   app.use((err, _req, res, next) => {
     if (res.headersSent) return next(err);

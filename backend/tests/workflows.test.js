@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 
@@ -284,4 +285,16 @@ test("upload rejects mismatched extensions and MIME types", async () => {
   const error = await new Promise((resolve) => uploadModule.fileFilter({}, { originalname: "fake.pdf", mimetype: "image/png" }, (err) => resolve(err)));
   assert.ok(error);
   assert.equal(error.statusCode, 400);
+});
+
+test("production SPA fallback serves client routes but not API or upload paths", async () => {
+  const frontendIndex = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../frontend/dist/index.html");
+  if (!fs.existsSync(frontendIndex)) return;
+
+  const clientRoute = await call("/manager/dashboard");
+  assert.equal(clientRoute.status, 200);
+  assert.match(clientRoute.headers.get("content-type"), /text\/html/);
+  assert.match(await clientRoute.text(), /<div id="root">/);
+  assert.equal((await call("/api/unknown-route")).status, 404);
+  assert.equal((await call("/uploads/private-receipt.pdf")).status, 404);
 });

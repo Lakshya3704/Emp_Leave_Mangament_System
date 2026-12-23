@@ -64,16 +64,16 @@ Automated backend tests use Node's built-in test runner and issue HTTP requests 
 
 | Check | Actual result | Scope and limit |
 | --- | --- | --- |
-| `cd backend && npm.cmd test` | **12 passed, 0 failed** | Auth for all three roles, invalid login, registration role prevention, role authorization, Manager team scoping, leave review/balance transitions, reimbursement review and receipt access, upload validation. Mongoose is mocked. |
+| `cd backend && npm.cmd test` | **13 passed, 0 failed** | Auth for all three roles, invalid login, registration role prevention, role authorization, Manager team scoping, leave review/balance transitions, reimbursement review and receipt access, upload validation, and SPA fallback exclusions. Mongoose is mocked. |
 | `cd frontend && npm.cmd test` | **3 passed, 0 failed** | Role route selection, storage/logout, corrupted cached-user cleanup. |
 | `cd frontend && npm.cmd run build` | **Passed**; 144 modules built | Vite production build. Browserslist warned that local `caniuse-lite` data is 10 months old. |
 | `npm.cmd run lint` (backend and frontend) | **Unavailable** | Both packages report a missing `lint` script; ESLint is not declared in the frontend package. |
-| MongoDB persistence | **Not verified** | No service accepted a local connection on `127.0.0.1:27017`. No real database workflow was run. |
+| MongoDB persistence | **Partially verified** | Admin and Manager user records were seeded and both authenticated through the live API. Leave/reimbursement persistence was not verified against MongoDB. |
 | Browser-based end-to-end workflows | **Not run** | No live MongoDB-backed app was available. |
 
-The first backend test attempt was blocked by sandbox loopback restrictions. The same suite was rerun with loopback access and passed all 12 tests. The first frontend build attempt was blocked by sandbox filesystem access; it was rerun with workspace access and passed.
+The first backend test attempt was blocked by sandbox loopback restrictions. The suite was rerun with loopback access and passed all 13 tests. A deployment-path regression was found when the first SPA fallback returned the app shell for `/uploads/...`; the fallback now excludes `/api` and `/uploads`, and the regression test passes. The first frontend build attempt was blocked by sandbox filesystem access; it was rerun with workspace access and passed.
 
-These results verify the tests and build commands shown. They do not establish real MongoDB persistence, live sign-in with seeded accounts, or full browser behavior. No deployment or publishing was performed.
+These results verify the tests and build commands shown, Admin/Manager user persistence and login, and the deployed-shape SPA route handling locally. They do not establish leave/reimbursement persistence or full browser behavior. No deployment or publishing was performed.
 
 ## Code0 usage and development activity log
 
@@ -116,7 +116,7 @@ The following five activities record work performed with Code0. “Independent v
 - **Problem identified:** The application needed documented, repeatable checks and repository cleanup for submission.
 - **How Code0 was used:** Ran test/build commands, investigated initial sandbox failures, reran backend tests and frontend build with required local access, inspected ignore rules and tracked paths, and updated documentation.
 - **Changes made:** Added/retained Node test scripts and coverage; replaced the obsolete README; created this report; staged removal of the tracked env file, dependency tree, and receipt from Git's index while preserving local files.
-- **Verification recorded:** Backend 12/12, frontend 3/3, and production build passed. Both lint commands were attempted and unavailable. Git index inspection after removal reported zero tracked `.env` files, zero tracked backend `node_modules` entries, and zero tracked receipt uploads. No separate owner-run verification is recorded.
+- **Verification recorded:** Backend 13/13, frontend 3/3, and production build passed. Both lint commands were attempted and unavailable. Git index inspection after removal reported zero tracked `.env` files, zero tracked backend `node_modules` entries, and zero tracked receipt uploads. No separate owner-run verification is recorded.
 - **Outcome:** Automated checks and documentation are prepared, and unwanted paths are staged for removal. MongoDB integration, a configured lint setup, commit, and remote history cleanup remain outstanding.
 
 ## Challenges encountered
@@ -133,16 +133,17 @@ The repository remote is configured as `origin` at `https://github.com/Lakshya37
 
 The root `.gitignore` excludes `.env` and `.env.*` except `.env.example`, `node_modules`, build output, logs, and backend uploads. `backend/.env.example` and `frontend/.env.example` are present and use placeholders/config examples. The README now contains setup, architecture/database/workflow diagrams, role features, API overview, test commands, limitations, and screenshot placeholders because actual screenshots were unavailable.
 
-At the end of this documentation update, expected working-tree status is:
+The final Render preparation adds changes to `README.md`, `CODE0_DEVELOPMENT_REPORT.md`, `backend/server.js`, and `backend/tests/workflows.test.js`, and adds `.node-version` and `render.yaml`. No commit, push, or Render deploy has been performed.
 
-- `README.md`: modified and unstaged.
-- `CODE0_DEVELOPMENT_REPORT.md`: new and untracked.
-- Source code: no additional source changes in this documentation-only update.
-- No commit or push.
-
-Suggested commit message: `docs: prepare manager workflow project for submission`
+Suggested commit message: `deploy: prepare MERN app for Render`
 
 Before submission, review and commit the staged index removals and documentation. Rotate any real credential that was committed previously; current-tree removal does not erase Git history. Run the app against a disposable MongoDB database, add/run linting if required by the assignment, and capture genuine application screenshots.
+
+## Render deployment preparation
+
+Render deployment preparation adds a root Blueprint and pins Node.js to 22.20.0. The Blueprint defines one free Node web service, builds the frontend and serves its output from Express on the same origin as `/api`, uses `/api/health` as its health check, generates `JWT_SECRET`, and requests `MONGODB_URI` as a secret input. `backend/server.js` serves the built Vite files and falls back to `index.html` for client-side routes while leaving unknown `/api` paths outside the SPA fallback.
+
+The Render service has **not** been created or deployed. Repository changes must first be committed and pushed to the existing GitHub remote; a Render account connected to that repository is required. The deployer must provide the production MongoDB URI and ensure Atlas network access allows the service to connect. The demo free plan uses ephemeral local storage, so receipts are not durable across service restarts, spin-down, or redeploys. A persistent private receipt store is required before relying on reimbursement upload history in production.
 
 ## Known limitations
 
