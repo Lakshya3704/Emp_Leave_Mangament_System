@@ -5,7 +5,7 @@ import {
   resetLeaveBalances,
   getEmployeeBalance,
 } from "../controllers/leaveBalanceController.js";
-import { protect, authorize } from "../middleware/auth.js";
+import { protect, authorize, validateObjectId } from "../middleware/auth.js";
 
 const router = express.Router();
 
@@ -14,7 +14,7 @@ router.use(authorize("admin"));
 
 router.get("/", getAllLeaveBalances);
 router.post("/reset", resetLeaveBalances);
-router.get("/:employeeId", getEmployeeBalance);
-router.put("/:employeeId", updateLeaveBalance);
+router.get("/:employeeId", validateObjectId("employeeId"), getEmployeeBalance);
+router.put("/:employeeId", validateObjectId("employeeId"), updateLeaveBalance);
 
 export default router;

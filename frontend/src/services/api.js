@@ -1,12 +1,13 @@
 import axios from "axios";
+import { clearSession, getAuthToken } from "../utils/authStorage";
 
 const API = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000/api",
+  baseURL: import.meta.env.VITE_API_URL || "/api",
   headers: { "Content-Type": "application/json" },
 });
 
 API.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token");
+  const token = getAuthToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
@@ -15,8 +16,7 @@ API.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
+      clearSession();
       if (
         window.location.pathname !== "/login" &&
         window.location.pathname !== "/register"
@@ -62,6 +62,8 @@ export const getMyReimbursementsAPI = (params) =>
   API.get("/reimbursements/my", { params });
 export const getMyStatsAPI = () => API.get("/reimbursements/my-stats");
 export const getReimbursementAPI = (id) => API.get(`/reimbursements/${id}`);
+export const downloadReimbursementReceiptAPI = (id) =>
+  API.get(`/reimbursements/${id}/receipt`, { responseType: "blob" });
 export const updateReimbursementAPI = (id, data) =>
   API.put(`/reimbursements/${id}`, data, {
     headers: { "Content-Type": "multipart/form-data" },

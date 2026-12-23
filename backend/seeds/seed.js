@@ -1,230 +1,95 @@
 import mongoose from "mongoose";
 import dotenv from "dotenv";
 import User from "../models/User.js";
-import Reimbursement from "../models/Reimbursement.js";
 import Leave from "../models/Leave.js";
 import LeaveBalance from "../models/LeaveBalance.js";
 
 dotenv.config();
 
+const employeeNames = [
+  ["Rahul Sharma", "Engineering", "Software Developer"],
+  ["Priya Patel", "Marketing", "Marketing Specialist"],
+  ["Amit Kumar", "Sales", "Sales Executive"],
+  ["Sneha Gupta", "HR", "HR Specialist"],
+];
+
+const requireSeedConfig = () => {
+  const employeeEmails = (process.env.SEED_EMPLOYEE_EMAILS || "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
+  const values = [process.env.MONGODB_URI, process.env.SEED_ADMIN_EMAIL, process.env.SEED_ADMIN_PASSWORD,
+    process.env.SEED_MANAGER_EMAIL, process.env.SEED_MANAGER_PASSWORD, process.env.SEED_EMPLOYEE_PASSWORD];
+  if (values.some((value) => !value) || employeeEmails.length !== employeeNames.length) {
+    throw new Error("Set MONGODB_URI, SEED_ADMIN_EMAIL/PASSWORD, SEED_MANAGER_EMAIL/PASSWORD, SEED_EMPLOYEE_PASSWORD, and four comma-separated SEED_EMPLOYEE_EMAILS before seeding");
+  }
+  return employeeEmails;
+};
+
+const findOrCreateUser = async (details) => {
+  const existing = await User.findOne({ email: details.email });
+  if (existing) {
+    if (existing.role !== details.role) throw new Error(`Seed email ${details.email} is already used by a different role`);
+    return { user: existing, created: false };
+  }
+  return { user: await User.create(details), created: true };
+};
+
+const addDays = (date, amount) => {
+  const result = new Date(date);
+  result.setUTCDate(result.getUTCDate() + amount);
+  return result;
+};
+
 const seedDB = async () => {
   try {
+    const employeeEmails = requireSeedConfig();
     await mongoose.connect(process.env.MONGODB_URI);
-    console.log("Connected to MongoDB");
 
-    // Drop stale indexes that may conflict
-    try {
-      await mongoose.connection
-        .collection("leaves")
-        .dropIndex("referenceNumber_1");
-    } catch (_) {
-      // Index may not exist, ignore
-    }
-
-    // Clear existing data
-    await User.deleteMany({});
-    await Reimbursement.deleteMany({});
-    await Leave.deleteMany({});
-    await LeaveBalance.deleteMany({});
-
-    // Create admin
-    const admin = await User.create({
-      name: "Admin User",
-      email: "admin@company.com",
-      password: "admin123",
-      role: "admin",
-      department: "HR",
-      designation: "System Administrator",
-      phone: "9999999999",
-      employeeId: "ADM00001",
+    const { user: admin, created: createdAdmin } = await findOrCreateUser({
+      name: "Admin User", email: process.env.SEED_ADMIN_EMAIL.trim().toLowerCase(),
+      password: process.env.SEED_ADMIN_PASSWORD, role: "admin", department: "HR", designation: "System Administrator",
+    });
+    const { user: manager, created: createdManager } = await findOrCreateUser({
+      name: "Team Manager", email: process.env.SEED_MANAGER_EMAIL.trim().toLowerCase(),
+      password: process.env.SEED_MANAGER_PASSWORD, role: "manager", department: "Engineering", designation: "Manager",
     });
 
-    // Create employees
-    const employees = await User.create([
-      {
-        name: "Rahul Sharma",
-        email: "rahul@company.com",
-        password: "employee123",
-        role: "employee",
-        department: "Engineering",
-        designation: "Software Developer",
-        phone: "9876543210",
-        employeeId: "EMP00001",
-      },
-      {
-        name: "Priya Patel",
-        email: "priya@company.com",
-        password: "employee123",
-        role: "employee",
-        department: "Marketing",
-        designation: "Marketing Manager",
-        phone: "9876543211",
-        employeeId: "EMP00002",
-      },
-      {
-        name: "Amit Kumar",
-        email: "amit@company.com",
-        password: "employee123",
-        role: "employee",
-        department: "Sales",
-        designation: "Sales Executive",
-        phone: "9876543212",
-        employeeId: "EMP00003",
-      },
-      {
-        name: "Sneha Gupta",
-        email: "sneha@company.com",
-        password: "employee123",
-        role: "employee",
-        department: "HR",
-        designation: "HR Specialist",
-        phone: "9876543213",
-        employeeId: "EMP00004",
-      },
-    ]);
+    const employeeResults = await Promise.all(employeeNames.map(([name, department, designation], index) => findOrCreateUser({
+      name, email: employeeEmails[index], password: process.env.SEED_EMPLOYEE_PASSWORD,
+      role: "employee", department, designation, managerId: manager._id,
+    })));
+    const employees = employeeResults.map(({ user }) => user);
+    const currentYear = new Date().getUTCFullYear();
+    let createdBalances = 0;
+    for (const employee of employees) {
+      const existing = await LeaveBalance.exists({ employee: employee._id, year: currentYear });
+      if (!existing) {
+        await LeaveBalance.create({ employee: employee._id, year: currentYear });
+        createdBalances += 1;
+      }
+    }
 
-    // Create leave balances for current year
-    const currentYear = new Date().getFullYear();
-
-    const leaveBalances = await LeaveBalance.create([
-      {
-        employee: employees[0]._id,
-        year: currentYear,
-        casual: { total: 12, used: 3, pending: 1 },
-        sick: { total: 10, used: 2, pending: 0 },
-        earned: { total: 15, used: 0, pending: 0 },
-      },
-      {
-        employee: employees[1]._id,
-        year: currentYear,
-        casual: { total: 12, used: 1, pending: 0 },
-        sick: { total: 10, used: 0, pending: 1 },
-        earned: { total: 15, used: 2, pending: 0 },
-      },
-      {
-        employee: employees[2]._id,
-        year: currentYear,
-        casual: { total: 12, used: 4, pending: 0 },
-        sick: { total: 10, used: 1, pending: 0 },
-        earned: { total: 15, used: 3, pending: 2 },
-      },
-      {
-        employee: employees[3]._id,
-        year: currentYear,
-        casual: { total: 12, used: 2, pending: 0 },
-        sick: { total: 10, used: 3, pending: 0 },
-        earned: { total: 15, used: 1, pending: 0 },
-      },
-    ]);
-
-    // Create sample leaves
-    const leaves = await Leave.create([
-      {
-        employee: employees[0]._id,
+    let createdLeaves = 0;
+    for (const employee of employees) {
+      if (await Leave.exists({ employee: employee._id })) continue;
+      const startDate = addDays(new Date(), 7);
+      await Leave.create({
+        employee: employee._id,
+        managerId: employee.managerId || null,
         leaveType: "casual",
-        startDate: new Date("2024-11-25"),
-        endDate: new Date("2024-11-27"),
-        totalDays: 3,
-        reason: "Family function - cousin wedding in Jaipur",
-        status: "approved",
-        reviewedBy: admin._id,
-        reviewedAt: new Date(),
-        adminRemarks: "Approved. Enjoy!",
-      },
-      {
-        employee: employees[0]._id,
-        leaveType: "casual",
-        startDate: new Date("2024-12-24"),
-        endDate: new Date("2024-12-24"),
-        totalDays: 1,
-        reason: "Christmas eve preparation",
-        status: "pending",
-      },
-      {
-        employee: employees[0]._id,
-        leaveType: "sick",
-        startDate: new Date("2024-10-15"),
-        endDate: new Date("2024-10-16"),
+        startDate,
+        endDate: addDays(startDate, 1),
+        reason: "Seeded sample request for workflow verification",
         totalDays: 2,
-        reason: "Fever and cold",
-        status: "approved",
-        reviewedBy: admin._id,
-        reviewedAt: new Date(),
-        adminRemarks: "Get well soon",
-      },
-      {
-        employee: employees[1]._id,
-        leaveType: "sick",
-        startDate: new Date("2024-12-20"),
-        endDate: new Date("2024-12-20"),
-        totalDays: 1,
-        isHalfDay: true,
-        halfDayType: "first_half",
-        reason: "Doctor appointment for routine checkup",
-        status: "pending",
-      },
-      {
-        employee: employees[1]._id,
-        leaveType: "earned",
-        startDate: new Date("2024-11-11"),
-        endDate: new Date("2024-11-12"),
-        totalDays: 2,
-        reason: "Short vacation to Goa",
-        status: "approved",
-        reviewedBy: admin._id,
-        reviewedAt: new Date(),
-        adminRemarks: "Approved",
-      },
-      {
-        employee: employees[2]._id,
-        leaveType: "casual",
-        startDate: new Date("2024-12-30"),
-        endDate: new Date("2024-12-31"),
-        totalDays: 2,
-        reason: "New Year celebration with family",
-        status: "pending",
-      },
-      {
-        employee: employees[2]._id,
-        leaveType: "earned",
-        startDate: new Date("2024-10-21"),
-        endDate: new Date("2024-10-25"),
-        totalDays: 5,
-        reason: "Annual family trip to Shimla",
-        status: "rejected",
-        reviewedBy: admin._id,
-        reviewedAt: new Date(),
-        adminRemarks: "Quarter end - critical sales period. Please reschedule.",
-      },
-      {
-        employee: employees[3]._id,
-        leaveType: "sick",
-        startDate: new Date("2024-11-05"),
-        endDate: new Date("2024-11-07"),
-        totalDays: 3,
-        reason: "Severe migraine and doctor advised rest",
-        status: "approved",
-        reviewedBy: admin._id,
-        reviewedAt: new Date(),
-        adminRemarks: "Take care. Approved.",
-      },
-    ]);
+        status: employee.managerId ? "pending_manager" : "pending",
+      });
+      createdLeaves += 1;
+    }
 
-    console.log("\n✅ Database seeded successfully!");
-    console.log("─────────────────────────────────");
-    console.log("Admin Login  : admin@company.com / admin123");
-    console.log("Employee Login: rahul@company.com / employee123");
-    console.log("Employee Login: priya@company.com / employee123");
-    console.log("─────────────────────────────────");
-    console.log(`Created: 1 admin, ${employees.length} employees`);
-    console.log(`Created: ${leaveBalances.length} leave balances`);
-    console.log(`Created: ${leaves.length} sample leaves`);
-    console.log("─────────────────────────────────\n");
-
-    process.exit(0);
+    console.log(`Seed complete. Created ${Number(createdAdmin) + Number(createdManager)} admin/manager accounts, ${employeeResults.filter((result) => result.created).length} employees, ${createdBalances} balances, and ${createdLeaves} sample leaves. Existing data was preserved.`);
   } catch (error) {
-    console.error("❌ Seed error:", error);
-    process.exit(1);
+    console.error(`Seed failed: ${error.message}`);
+    process.exitCode = 1;
+  } finally {
+    if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
   }
 };
 

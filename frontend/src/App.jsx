@@ -26,6 +26,7 @@ import ManagerTeam from "./pages/Manager/ManagerTeam";
 import ManagerRequests from "./pages/Manager/ManagerRequests";
 import ManagerProfile from "./pages/Manager/ManagerProfile";
 import ManageManagers from "./pages/Admin/ManageManagers";
+import { getDashboardPath } from "./utils/roleRoutes";
 
 function App() {
   const { user, loading } = useAuth();
@@ -40,13 +41,7 @@ function App() {
         element={
           user ? (
             <Navigate
-              to={
-                user.role === "admin"
-                  ? "/admin/dashboard"
-                  : user.role === "manager"
-                    ? "/manager/dashboard"
-                    : "/employee/dashboard"
-              }
+              to={getDashboardPath(user.role)}
               replace
             />
           ) : (
@@ -59,13 +54,7 @@ function App() {
         element={
           user ? (
             <Navigate
-              to={
-                user.role === "admin"
-                  ? "/admin/dashboard"
-                  : user.role === "manager"
-                    ? "/manager/dashboard"
-                    : "/employee/dashboard"
-              }
+              to={getDashboardPath(user.role)}
               replace
             />
           ) : (
@@ -211,15 +200,7 @@ function App() {
         path="/"
         element={
           <Navigate
-            to={
-              user
-                ? user.role === "admin"
-                  ? "/admin/dashboard"
-                  : user.role === "manager"
-                    ? "/manager/dashboard"
-                    : "/employee/dashboard"
-                : "/login"
-            }
+            to={getDashboardPath(user?.role)}
             replace
           />
         }

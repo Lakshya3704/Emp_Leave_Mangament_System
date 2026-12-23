@@ -1,11 +1,15 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import { sendControllerError } from "../utils/http.js";
 
 const generateToken = (id) => {
+  if (!process.env.JWT_SECRET) throw new Error("Authentication is not configured");
   return jwt.sign({ id }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRE,
+    expiresIn: process.env.JWT_EXPIRE || "7d",
   });
 };
+
+const isValidEmail = (email) => typeof email === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
 // @desc    Register Employee (Public)
 // @route   POST /api/auth/register
@@ -22,7 +26,7 @@ export const registerEmployee = async (req, res) => {
     } = req.body;
 
     // Validation
-    if (!name || !email || !password || !confirmPassword) {
+    if (![name, email, password, confirmPassword].every((value) => typeof value === "string" && value.trim())) {
       return res.status(400).json({
         success: false,
         message: "Please fill all required fields",
@@ -44,8 +48,7 @@ export const registerEmployee = async (req, res) => {
     }
 
     // Check email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (!isValidEmail(email)) {
       return res.status(400).json({
         success: false,
         message: "Please provide a valid email",
@@ -53,9 +56,10 @@ export const registerEmployee = async (req, res) => {
     }
 
     // Check existing user
-    const existingUser = await User.findOne({ email: email.toLowerCase() });
+    const normalizedEmail = email.trim().toLowerCase();
+    const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
-      return res.status(400).json({
+      return res.status(409).json({
         success: false,
         message: "An account with this email already exists",
       });
@@ -64,7 +68,7 @@ export const registerEmployee = async (req, res) => {
     // Create employee user
     const user = await User.create({
       name,
-      email: email.toLowerCase(),
+      email: normalizedEmail,
       password,
       role: "employee",
       department: department || "General",
@@ -92,10 +96,7 @@ export const registerEmployee = async (req, res) => {
     });
   } catch (error) {
     console.error("Register error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Registration failed",
-    });
+    sendControllerError(res, error, "Registration failed");
   }
 };
 
@@ -114,7 +115,7 @@ export const registerAdmin = async (req, res) => {
     } = req.body;
 
     // Validation
-    if (!name || !email || !password || !confirmPassword) {
+    if (![name, email, password, confirmPassword].every((value) => typeof value === "string" && value.trim())) {
       return res.status(400).json({
         success: false,
         message: "Please fill all required fields",
@@ -135,10 +136,11 @@ export const registerAdmin = async (req, res) => {
       });
     }
 
-    // Check existing user
-    const existingUser = await User.findOne({ email: email.toLowerCase() });
+    if (!isValidEmail(email)) return res.status(400).json({ success: false, message: "Please provide a valid email" });
+    const normalizedEmail = email.trim().toLowerCase();
+    const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
-      return res.status(400).json({
+      return res.status(409).json({
         success: false,
         message: "An account with this email already exists",
       });
@@ -147,7 +149,7 @@ export const registerAdmin = async (req, res) => {
     // Create admin user
     const user = await User.create({
       name,
-      email: email.toLowerCase(),
+      email: normalizedEmail,
       password,
       role: "admin",
       department: department || "Management",
@@ -170,10 +172,7 @@ export const registerAdmin = async (req, res) => {
     });
   } catch (error) {
     console.error("Admin register error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Admin registration failed",
-    });
+    sendControllerError(res, error, "Admin registration failed");
   }
 };
 
@@ -183,7 +182,7 @@ export const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (typeof email !== "string" || !email.trim() || typeof password !== "string" || !password) {
       return res.status(400).json({
         success: false,
         message: "Please provide email and password",
@@ -191,7 +190,7 @@ export const login = async (req, res) => {
     }
 
     const user = await User.findOne({
-      email: email.toLowerCase(),
+      email: email.trim().toLowerCase(),
     }).select("+password");
 
     if (!user) {
@@ -237,10 +236,7 @@ export const login = async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    sendControllerError(res, error, "Login failed");
   }
 };
 
@@ -249,12 +245,10 @@ export const login = async (req, res) => {
 export const getMe = async (req, res) => {
   try {
     const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ success: false, message: "Account not found" });
     res.json({ success: true, user });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    sendControllerError(res, error, "Could not load account");
   }
 };
 
@@ -270,12 +264,10 @@ export const updateProfile = async (req, res) => {
       { new: true, runValidators: true },
     );
 
+    if (!user) return res.status(404).json({ success: false, message: "Account not found" });
     res.json({ success: true, user });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    sendControllerError(res, error, "Could not update profile");
   }
 };
 
@@ -285,7 +277,7 @@ export const changePassword = async (req, res) => {
   try {
     const { currentPassword, newPassword, confirmNewPassword } = req.body;
 
-    if (!currentPassword || !newPassword) {
+    if (typeof currentPassword !== "string" || !currentPassword || typeof newPassword !== "string" || !newPassword) {
       return res.status(400).json({
         success: false,
         message: "Please provide current and new password",
@@ -307,6 +299,7 @@ export const changePassword = async (req, res) => {
     }
 
     const user = await User.findById(req.user._id).select("+password");
+    if (!user) return res.status(404).json({ success: false, message: "Account not found" });
 
     const isMatch = await user.comparePassword(currentPassword);
     if (!isMatch) {
@@ -324,9 +317,6 @@ export const changePassword = async (req, res) => {
       message: "Password updated successfully",
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    sendControllerError(res, error, "Could not change password");
   }
 };

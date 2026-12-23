@@ -1,8 +1,10 @@
 import { createContext, useContext, useState, useEffect } from "react";
 import { loginAPI, registerEmployeeAPI, getMeAPI } from "../services/api";
 import toast from "react-hot-toast";
+import { clearSession, getAuthToken, getStoredUser, storeSession } from "../utils/authStorage";
 
 const AuthContext = createContext();
+let authCheckPromise;
 
 export const useAuth = () => useContext(AuthContext);
 
@@ -11,21 +13,28 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    checkAuth();
+    let mounted = true;
+    checkAuth().then((verifiedUser) => {
+      if (mounted) setUser(verifiedUser);
+    }).finally(() => {
+      if (mounted) setLoading(false);
+    });
+    return () => { mounted = false; };
   }, []);
 
   const checkAuth = async () => {
+    if (!getAuthToken()) return null;
     try {
-      const token = localStorage.getItem("token");
-      if (token) {
-        const res = await getMeAPI();
-        setUser(res.data.user);
-      }
+      authCheckPromise ||= getMeAPI().then((res) => res.data.user);
+      return await authCheckPromise;
     } catch (error) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
+      if (error.response?.status === 401) {
+        clearSession();
+        return null;
+      }
+      return getStoredUser();
     } finally {
-      setLoading(false);
+      authCheckPromise = null;
     }
   };
 
@@ -34,8 +43,7 @@ export const AuthProvider = ({ children }) => {
       const res = await loginAPI({ email, password });
       const { token, user: userData } = res.data;
 
-      localStorage.setItem("token", token);
-      localStorage.setItem("user", JSON.stringify(userData));
+      storeSession(token, userData);
       setUser(userData);
 
       toast.success(`Welcome back, ${userData.name}!`);
@@ -52,8 +60,7 @@ export const AuthProvider = ({ children }) => {
       const res = await registerEmployeeAPI(formData);
       const { token, user: userData } = res.data;
 
-      localStorage.setItem("token", token);
-      localStorage.setItem("user", JSON.stringify(userData));
+      storeSession(token, userData);
       setUser(userData);
 
       toast.success("Registration successful! Welcome aboard!");
@@ -66,8 +73,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+    clearSession();
     setUser(null);
     toast.success("Logged out successfully");
   };

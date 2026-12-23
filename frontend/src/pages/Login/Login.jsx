@@ -9,6 +9,7 @@ import {
   HiOutlineCurrencyRupee,
 } from "react-icons/hi";
 import styles from "./Login.module.css";
+import { getDashboardPath } from "../../utils/roleRoutes";
 
 const Login = () => {
   const [email, setEmail] = useState("");
@@ -23,21 +24,11 @@ const Login = () => {
     setLoading(true);
     try {
       const userData = await login(email, password);
-      navigate(userData.role === "admin" ? "/admin/dashboard" : userData.role === "manager" ? "/manager/dashboard" : "/employee/dashboard");
+      navigate(getDashboardPath(userData.role));
     } catch (err) {
       // handled in context
     } finally {
       setLoading(false);
-    }
-  };
-
-  const fillCredentials = (type) => {
-    if (type === "admin") {
-      setEmail("admin@company.com");
-      setPassword("admin123");
-    } else {
-      setEmail("rahul@company.com");
-      setPassword("employee123");
     }
   };
 
@@ -166,27 +157,6 @@ const Login = () => {
             </p>
           </div>
 
-          <div className={styles.demoSection}>
-            <p className="text-xs text-gray-400 mb-3 text-center">
-              Quick Demo Access
-            </p>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => fillCredentials("admin")}
-                className={styles.demoBtn}
-              >
-                Admin Login
-              </button>
-              <button
-                type="button"
-                onClick={() => fillCredentials("employee")}
-                className={styles.demoBtnAlt}
-              >
-                Employee Login
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </div>

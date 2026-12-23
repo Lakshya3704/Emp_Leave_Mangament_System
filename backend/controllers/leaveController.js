@@ -1,6 +1,12 @@
 import Leave from "../models/Leave.js";
 import LeaveBalance from "../models/LeaveBalance.js";
 import User from "../models/User.js";
+import fs from "fs";
+import path from "path";
+import { uploadDirectory } from "../middleware/upload.js";
+import { calculateBusinessDays, isValidLeavePeriod, parseBoolean } from "../utils/leaveHelper.js";
+import { canManagerAccessRequest, getReviewTransition, leaveBalanceReviewDelta } from "../utils/approvalWorkflow.js";
+import { parsePagination, sendControllerError } from "../utils/http.js";
 
 // ============ EMPLOYEE CONTROLLERS ============
 
@@ -19,7 +25,7 @@ export const applyLeave = async (req, res) => {
     } = req.body;
 
     // Validate required fields
-    if (!leaveType || !startDate || !reason) {
+    if (!leaveType || !startDate || typeof reason !== "string" || !reason.trim()) {
       return res.status(400).json({
         success: false,
         message: "Leave type, start date, and reason are required",
@@ -27,7 +33,17 @@ export const applyLeave = async (req, res) => {
     }
 
     // Check for overlapping leaves
-    const actualEndDate = isHalfDay ? startDate : endDate;
+    const halfDay = parseBoolean(isHalfDay);
+    const actualEndDate = halfDay ? startDate : endDate;
+    if (!actualEndDate || !isValidLeavePeriod(startDate, actualEndDate)) {
+      return res.status(400).json({ success: false, message: "Leave dates must be valid, ordered, and within the same calendar year" });
+    }
+    if (!Leave.schema.path("leaveType").enumValues.includes(leaveType)) {
+      return res.status(400).json({ success: false, message: "Invalid leave type" });
+    }
+    if (halfDay && !["first_half", "second_half"].includes(halfDayType)) {
+      return res.status(400).json({ success: false, message: "Select which half of the day you need off" });
+    }
     const overlapping = await Leave.findOne({
       employee: req.user._id,
       status: { $in: ["pending", "pending_manager", "pending_admin", "approved"] },
@@ -47,7 +63,7 @@ export const applyLeave = async (req, res) => {
     }
 
     // Check leave balance
-    const currentYear = new Date().getFullYear();
+    const currentYear = new Date(startDate).getUTCFullYear();
     let balance = await LeaveBalance.findOne({
       employee: req.user._id,
       year: currentYear,
@@ -62,21 +78,8 @@ export const applyLeave = async (req, res) => {
     }
 
     // Calculate days
-    let totalDays;
-    if (isHalfDay) {
-      totalDays = 0.5;
-    } else {
-      const start = new Date(startDate);
-      const end = new Date(endDate || startDate);
-      let count = 0;
-      const current = new Date(start);
-      while (current <= end) {
-        const day = current.getDay();
-        if (day !== 0 && day !== 6) count++;
-        current.setDate(current.getDate() + 1);
-      }
-      totalDays = count;
-    }
+    const totalDays = halfDay ? 0.5 : calculateBusinessDays(startDate, actualEndDate);
+    if (totalDays === 0) return res.status(400).json({ success: false, message: "Leave dates must include at least one working day" });
 
     // Check available balance
     const available = balance.getAvailable(leaveType);
@@ -95,10 +98,10 @@ export const applyLeave = async (req, res) => {
       attachments: req.file ? req.file.filename : "",
       leaveType,
       startDate,
-      endDate: isHalfDay ? startDate : endDate,
-      reason,
-      isHalfDay: isHalfDay || false,
-      halfDayType: isHalfDay ? halfDayType : null,
+      endDate: halfDay ? startDate : endDate,
+      reason: reason.trim(),
+      isHalfDay: halfDay,
+      halfDayType: halfDay ? halfDayType : null,
       emergencyContact,
       totalDays,
     });
@@ -118,8 +121,9 @@ export const applyLeave = async (req, res) => {
       data: leave,
     });
   } catch (error) {
+    if (req.file) await fs.promises.unlink(path.join(uploadDirectory, path.basename(req.file.filename))).catch(() => {});
     console.error("Apply leave error:", error);
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not apply for leave");
   }
 };
 
@@ -127,7 +131,8 @@ export const applyLeave = async (req, res) => {
 // @route   GET /api/leaves/my
 export const getMyLeaves = async (req, res) => {
   try {
-    const { status, leaveType, page = 1, limit = 10 } = req.query;
+    const { status, leaveType } = req.query;
+    const pagination = parsePagination(req.query.page, req.query.limit);
 
     let query = { employee: req.user._id };
     if (status) query.status = status;
@@ -138,20 +143,20 @@ export const getMyLeaves = async (req, res) => {
       .populate("reviewedBy", "name")
       .populate("managerReviewedBy", "name")
       .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(parseInt(limit));
+      .skip((pagination.page - 1) * pagination.limit)
+      .limit(pagination.limit);
 
     res.json({
       success: true,
       data: leaves,
       pagination: {
         total,
-        page: parseInt(page),
-        pages: Math.ceil(total / limit),
+        page: pagination.page,
+        pages: Math.ceil(total / pagination.limit),
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not load leave requests");
   }
 };
 
@@ -183,7 +188,7 @@ export const getMyLeaveBalance = async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not load leave balance");
   }
 };
 
@@ -219,7 +224,7 @@ export const cancelLeave = async (req, res) => {
     await leave.save();
 
     // Update leave balance
-    const currentYear = new Date(leave.startDate).getFullYear();
+    const currentYear = new Date(leave.startDate).getUTCFullYear();
     const balance = await LeaveBalance.findOne({
       employee: req.user._id,
       year: currentYear,
@@ -246,7 +251,7 @@ export const cancelLeave = async (req, res) => {
       data: leave,
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not cancel leave");
   }
 };
 
@@ -281,7 +286,7 @@ export const getMyLeaveStats = async (req, res) => {
       {
         $match: {
           employee: req.user._id,
-          status: { $in: ["approved", "pending"] },
+          status: { $in: ["approved", "pending", "pending_manager", "pending_admin"] },
           createdAt: {
             $gte: new Date(`${currentYear}-01-01`),
             $lte: new Date(`${currentYear}-12-31`),
@@ -329,7 +334,7 @@ export const getMyLeaveStats = async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not load leave statistics");
   }
 };
 
@@ -344,8 +349,6 @@ export const getAllLeaves = async (req, res) => {
       leaveType,
       employee,
       department,
-      page = 1,
-      limit = 10,
       sortBy = "createdAt",
       order = "desc",
     } = req.query;
@@ -368,6 +371,8 @@ export const getAllLeaves = async (req, res) => {
         : { $in: employeeIds };
     }
 
+    const pagination = parsePagination(req.query.page, req.query.limit);
+    const safeSortBy = ["createdAt", "startDate", "endDate", "status"].includes(sortBy) ? sortBy : "createdAt";
     const total = await Leave.countDocuments(query);
     const leaves = await Leave.find(query)
       .populate(
@@ -376,21 +381,21 @@ export const getAllLeaves = async (req, res) => {
       )
       .populate("reviewedBy", "name")
       .populate("managerReviewedBy", "name")
-      .sort({ [sortBy]: order === "desc" ? -1 : 1 })
-      .skip((page - 1) * limit)
-      .limit(parseInt(limit));
+      .sort({ [safeSortBy]: order === "asc" ? 1 : -1 })
+      .skip((pagination.page - 1) * pagination.limit)
+      .limit(pagination.limit);
 
     res.json({
       success: true,
       data: leaves,
       pagination: {
         total,
-        page: parseInt(page),
-        pages: Math.ceil(total / limit),
+        page: pagination.page,
+        pages: Math.ceil(total / pagination.limit),
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not load leave requests");
   }
 };
 
@@ -417,19 +422,13 @@ export const reviewLeave = async (req, res) => {
     }
 
     const isManager = req.user.role === "manager";
+    const transition = getReviewTransition({ status: leave.status, role: req.user.role, decision: status });
+    if (!transition.ok) return res.status(400).json({ success: false, message: transition.message });
     if (isManager) {
       const employee = await User.findById(leave.employee).select("managerId");
-      if (!employee || !employee.managerId || !employee.managerId.equals(req.user._id)) {
+      if (!canManagerAccessRequest({ actorId: req.user._id, assignedManagerId: employee?.managerId, requestManagerId: leave.managerId })) {
         return res.status(403).json({ success: false, message: "Request is outside your assigned team" });
       }
-    }
-
-    const allowed = isManager ? leave.status === "pending_manager" : ["pending", "pending_admin"].includes(leave.status);
-    if (!allowed) {
-      return res.status(400).json({
-        success: false,
-        message: isManager ? "Can only review requests awaiting manager review" : "Can only review requests awaiting admin review",
-      });
     }
 
     const reviewRemarks = String(isManager ? (managerRemarks ?? remarks ?? "") : (adminRemarks ?? remarks ?? "")).trim();
@@ -441,11 +440,12 @@ export const reviewLeave = async (req, res) => {
       leave.managerReviewedBy = req.user._id;
       leave.managerReviewedAt = new Date();
       leave.approvalHistory.push({ reviewer: req.user._id, role: "manager", action: status, remarks: reviewRemarks });
-      leave.status = status === "approved" ? "pending_admin" : "rejected";
+      leave.status = transition.status;
       if (status === "rejected") {
-        const balance = await LeaveBalance.findOne({ employee: leave.employee, year: new Date(leave.startDate).getFullYear() });
+        const balance = await LeaveBalance.findOne({ employee: leave.employee, year: new Date(leave.startDate).getUTCFullYear() });
         if (balance) {
-          balance[leave.leaveType].pending = Math.max(0, balance[leave.leaveType].pending - leave.totalDays);
+          const delta = leaveBalanceReviewDelta(status, leave.totalDays);
+          balance[leave.leaveType].pending = Math.max(0, balance[leave.leaveType].pending + delta.pending);
           await balance.save();
         }
       }
@@ -454,28 +454,29 @@ export const reviewLeave = async (req, res) => {
     }
 
     // Update leave balance
-    const leaveYear = new Date(leave.startDate).getFullYear();
+    const leaveYear = new Date(leave.startDate).getUTCFullYear();
     const balance = await LeaveBalance.findOne({
       employee: leave.employee,
       year: leaveYear,
     });
 
     if (balance) {
+      const delta = leaveBalanceReviewDelta(status, leave.totalDays);
       // Remove from pending
       balance[leave.leaveType].pending = Math.max(
         0,
-        balance[leave.leaveType].pending - leave.totalDays,
+        balance[leave.leaveType].pending + delta.pending,
       );
 
-      if (status === "approved") {
+      if (delta.used > 0) {
         // Add to used
-        balance[leave.leaveType].used += leave.totalDays;
+        balance[leave.leaveType].used += delta.used;
       }
       await balance.save();
     }
 
     // Update leave
-    leave.status = status;
+    leave.status = transition.status;
     leave.adminRemarks = reviewRemarks;
     leave.approvalHistory.push({ reviewer: req.user._id, role: "admin", action: status, remarks: reviewRemarks });
     leave.reviewedBy = req.user._id;
@@ -494,7 +495,7 @@ export const reviewLeave = async (req, res) => {
       data: leave,
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not review leave");
   }
 };
 
@@ -634,7 +635,7 @@ export const getLeaveDashboardStats = async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not load leave dashboard statistics");
   }
 };
 
@@ -667,16 +668,15 @@ export const getLeaveById = async (req, res) => {
       });
     }
 
-    if (req.user.role === "manager" && (!leave.managerId || !leave.managerId.equals(req.user._id))) {
-      return res.status(403).json({ success: false, message: "Not authorized to view this leave" });
-    }
     if (req.user.role === "manager") {
       const employee = await User.findById(leave.employee._id).select("managerId");
-      if (!employee?.managerId?.equals(req.user._id)) return res.status(403).json({ success: false, message: "Employee is no longer assigned to your team" });
+      if (!canManagerAccessRequest({ actorId: req.user._id, assignedManagerId: employee?.managerId, requestManagerId: leave.managerId })) {
+        return res.status(403).json({ success: false, message: "Employee is no longer assigned to your team" });
+      }
     }
 
     res.json({ success: true, data: leave });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not load leave request");
   }
 };

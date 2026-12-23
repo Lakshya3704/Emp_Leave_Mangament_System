@@ -2,15 +2,18 @@
 export const calculateBusinessDays = (startDate, endDate) => {
   const start = new Date(startDate);
   const end = new Date(endDate);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return 0;
+  start.setUTCHours(0, 0, 0, 0);
+  end.setUTCHours(0, 0, 0, 0);
   let count = 0;
   const current = new Date(start);
 
   while (current <= end) {
-    const dayOfWeek = current.getDay();
+    const dayOfWeek = current.getUTCDay();
     if (dayOfWeek !== 0 && dayOfWeek !== 6) {
       count++;
     }
-    current.setDate(current.getDate() + 1);
+    current.setUTCDate(current.getUTCDate() + 1);
   }
 
   return count;
@@ -18,13 +21,17 @@ export const calculateBusinessDays = (startDate, endDate) => {
 
 // Calculate total leave days based on dayType
 export const calculateLeaveDays = (startDate, endDate, dayType) => {
+  if ([true, "true", "first_half", "second_half"].includes(dayType)) return 0.5;
   const businessDays = calculateBusinessDays(startDate, endDate);
-
-  if (dayType === "first_half" || dayType === "second_half") {
-    return businessDays > 0 ? businessDays - 0.5 : 0.5;
-  }
-
   return businessDays;
+};
+
+export const parseBoolean = (value) => value === true || value === "true" || value === 1 || value === "1";
+
+export const isValidLeavePeriod = (startDate, endDate) => {
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  return !Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && end >= start && start.getUTCFullYear() === end.getUTCFullYear();
 };
 
 // Check for overlapping leaves

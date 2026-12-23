@@ -14,6 +14,7 @@ import {
   HiOutlineFilter,
 } from "react-icons/hi";
 import styles from "./MyReimbursements.module.css";
+import ReceiptDownloadButton from "../../components/Common/ReceiptDownloadButton";
 
 const MyReimbursements = () => {
   const [reimbursements, setReimbursements] = useState([]);
@@ -275,14 +276,7 @@ const MyReimbursements = () => {
             {selectedClaim.receipt && (
               <div>
                 <p className="text-xs text-gray-400 mb-1">Receipt</p>
-                <a
-                  href={`http://localhost:5000/uploads/${selectedClaim.receipt}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-primary-600 hover:underline text-sm"
-                >
-                  View Receipt →
-                </a>
+                <ReceiptDownloadButton reimbursementId={selectedClaim._id} />
               </div>
             )}
 

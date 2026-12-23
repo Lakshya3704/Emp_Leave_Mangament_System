@@ -201,7 +201,7 @@ const LeaveBalances = () => {
                         </div>
                         <div>
                           <p className="font-medium text-gray-700">
-                            {item.employee.firstName} {item.employee.lastName}
+                            {item.employee.name}
                           </p>
                           <p className="text-xs text-gray-400">
                             {item.employee.employeeId} •{" "}
@@ -287,8 +287,7 @@ const LeaveBalances = () => {
           <form onSubmit={handleUpdate} className="space-y-4">
             <div className="bg-gray-50 p-3 rounded-lg">
               <p className="font-medium text-gray-800">
-                {selectedEmployee.employee.firstName}{" "}
-                {selectedEmployee.employee.lastName}
+                {selectedEmployee.employee.name}
               </p>
               <p className="text-sm text-gray-500">
                 {selectedEmployee.employee.employeeId} •{" "}

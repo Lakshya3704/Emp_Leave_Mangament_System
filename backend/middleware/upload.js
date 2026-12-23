@@ -1,13 +1,17 @@
 import multer from "multer";
 import path from "path";
+import fs from "fs";
 import { fileURLToPath } from "url";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+export const uploadDirectory = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, "..", "uploads"));
+fs.mkdirSync(uploadDirectory, { recursive: true });
+
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
-    cb(null, path.join(__dirname, "..", "uploads"));
+    cb(null, uploadDirectory);
   },
   filename: function (req, file, cb) {
     const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
@@ -15,17 +19,22 @@ const storage = multer.diskStorage({
   },
 });
 
-const fileFilter = (req, file, cb) => {
-  const allowedTypes = /jpeg|jpg|png|pdf/;
-  const extname = allowedTypes.test(
-    path.extname(file.originalname).toLowerCase(),
-  );
-  const mimetype = allowedTypes.test(file.mimetype);
+export const fileFilter = (req, file, cb) => {
+  const allowedTypes = new Map([
+    [".jpeg", ["image/jpeg"]], [".jpg", ["image/jpeg"]],
+    [".png", ["image/png"]], [".pdf", ["application/pdf"]],
+  ]);
+  const extension = path.extname(file.originalname).toLowerCase();
+  const mimeTypes = allowedTypes.get(extension) || [];
+  const extname = mimeTypes.length > 0;
+  const mimetype = mimeTypes.includes(file.mimetype);
 
   if (extname && mimetype) {
     return cb(null, true);
   }
-  cb(new Error("Only .png, .jpg, .jpeg and .pdf files are allowed"));
+  const error = new Error("Only JPEG, PNG, and PDF files are allowed");
+  error.statusCode = 400;
+  cb(error);
 };
 
 const upload = multer({

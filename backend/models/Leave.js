@@ -117,12 +117,12 @@ leaveSchema.pre("save", function (next) {
     const current = new Date(start);
 
     while (current <= end) {
-      const day = current.getDay();
+      const day = current.getUTCDay();
       // Skip weekends (Saturday=6, Sunday=0)
       if (day !== 0 && day !== 6) {
         count++;
       }
-      current.setDate(current.getDate() + 1);
+      current.setUTCDate(current.getUTCDate() + 1);
     }
     this.totalDays = count;
   }

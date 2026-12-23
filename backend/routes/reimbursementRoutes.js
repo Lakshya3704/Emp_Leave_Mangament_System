@@ -3,6 +3,7 @@ import {
   createReimbursement,
   getMyReimbursements,
   getReimbursement,
+  downloadReceipt,
   updateReimbursement,
   deleteReimbursement,
   getAllReimbursements,
@@ -36,6 +37,7 @@ router.delete("/:id", validateObjectId(), authorize("employee"), deleteReimburse
 
 // Admin routes
 router.get("/all", authorize("admin", "manager"), getAllReimbursements);
+router.get("/:id/receipt", validateObjectId(), authorize("admin", "manager", "employee"), downloadReceipt);
 router.put("/:id/review", validateObjectId(), authorize("admin", "manager"), reviewReimbursement);
 
 // Shared

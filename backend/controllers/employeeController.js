@@ -1,4 +1,5 @@
 import User from "../models/User.js";
+import { sendControllerError } from "../utils/http.js";
 
 // @desc    Get employee profile
 // @route   GET /api/employee/profile
@@ -7,7 +8,7 @@ export const getProfile = async (req, res) => {
     const user = await User.findById(req.user._id);
     res.json({ success: true, data: user });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not load employee profile");
   }
 };
 
@@ -31,6 +32,6 @@ export const updateProfile = async (req, res) => {
 
     res.json({ success: true, data: user });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not update employee profile");
   }
 };

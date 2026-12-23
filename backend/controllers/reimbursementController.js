@@ -1,5 +1,10 @@
 import Reimbursement from "../models/Reimbursement.js";
 import User from "../models/User.js";
+import fs from "fs";
+import path from "path";
+import { uploadDirectory } from "../middleware/upload.js";
+import { canManagerAccessRequest, getReviewTransition } from "../utils/approvalWorkflow.js";
+import { sendControllerError, parsePagination } from "../utils/http.js";
 
 // ============ EMPLOYEE CONTROLLERS ============
 
@@ -31,7 +36,8 @@ export const createReimbursement = async (req, res) => {
       data: reimbursement,
     });
   } catch (error) {
-    res.status(error.code === 11000 ? 409 : error.name === "ValidationError" || error.name === "CastError" ? 400 : 500).json({ success: false, message: error.message });
+    if (req.file) await fs.promises.unlink(path.join(uploadDirectory, path.basename(req.file.filename))).catch(() => {});
+    sendControllerError(res, error, "Could not create reimbursement");
   }
 };
 
@@ -39,7 +45,8 @@ export const createReimbursement = async (req, res) => {
 // @route   GET /api/reimbursements/my
 export const getMyReimbursements = async (req, res) => {
   try {
-    const { status, category, page = 1, limit = 10 } = req.query;
+    const { status, category } = req.query;
+    const pagination = parsePagination(req.query.page, req.query.limit);
 
     let query = { employee: req.user._id };
 
@@ -51,8 +58,8 @@ export const getMyReimbursements = async (req, res) => {
       .populate("reviewedBy", "name")
       .populate("managerReviewedBy", "name")
       .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(parseInt(limit));
+      .skip((pagination.page - 1) * pagination.limit)
+      .limit(pagination.limit);
 
     // Stats for employee dashboard
     const stats = await Reimbursement.aggregate([
@@ -72,12 +79,12 @@ export const getMyReimbursements = async (req, res) => {
       stats,
       pagination: {
         total,
-        page: parseInt(page),
-        pages: Math.ceil(total / limit),
+        page: pagination.page,
+        pages: Math.ceil(total / pagination.limit),
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not load reimbursements");
   }
 };
 
@@ -107,17 +114,45 @@ export const getReimbursement = async (req, res) => {
       });
     }
 
-    if (req.user.role === "manager" && (!reimbursement.managerId || !reimbursement.managerId.equals(req.user._id))) {
-      return res.status(403).json({ success: false, message: "Not authorized to view this reimbursement" });
-    }
     if (req.user.role === "manager") {
       const employee = await User.findById(reimbursement.employee._id).select("managerId");
-      if (!employee?.managerId?.equals(req.user._id)) return res.status(403).json({ success: false, message: "Employee is no longer assigned to your team" });
+      if (!canManagerAccessRequest({ actorId: req.user._id, assignedManagerId: employee?.managerId, requestManagerId: reimbursement.managerId })) {
+        return res.status(403).json({ success: false, message: "Employee is no longer assigned to your team" });
+      }
     }
 
     res.json({ success: true, data: reimbursement });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not load reimbursement");
+  }
+};
+
+export const downloadReceipt = async (req, res, next) => {
+  try {
+    const reimbursement = await Reimbursement.findById(req.params.id);
+    if (!reimbursement) return res.status(404).json({ success: false, message: "Reimbursement not found" });
+    if (!reimbursement.receipt) return res.status(404).json({ success: false, message: "Receipt not found" });
+
+    if (req.user.role === "employee" && !reimbursement.employee.equals(req.user._id)) {
+      return res.status(403).json({ success: false, message: "Not authorized to access this receipt" });
+    }
+    if (req.user.role === "manager") {
+      const employee = await User.findById(reimbursement.employee).select("managerId");
+      if (!canManagerAccessRequest({ actorId: req.user._id, assignedManagerId: employee?.managerId, requestManagerId: reimbursement.managerId })) {
+        return res.status(403).json({ success: false, message: "Not authorized to access this receipt" });
+      }
+    }
+
+    const filename = path.basename(reimbursement.receipt);
+    const filePath = path.resolve(uploadDirectory, filename);
+    if (!filePath.startsWith(`${uploadDirectory}${path.sep}`) || !fs.existsSync(filePath)) {
+      return res.status(404).json({ success: false, message: "Receipt file not found" });
+    }
+    return res.download(filePath, filename, (error) => {
+      if (error && !res.headersSent) next(error);
+    });
+  } catch (error) {
+    next(error);
   }
 };
 
@@ -165,7 +200,8 @@ export const updateReimbursement = async (req, res) => {
 
     res.json({ success: true, data: reimbursement });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    if (req.file) await fs.promises.unlink(path.join(uploadDirectory, path.basename(req.file.filename))).catch(() => {});
+    sendControllerError(res, error, "Could not update reimbursement");
   }
 };
 
@@ -200,7 +236,7 @@ export const deleteReimbursement = async (req, res) => {
 
     res.json({ success: true, message: "Reimbursement deleted" });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not delete reimbursement");
   }
 };
 
@@ -214,8 +250,6 @@ export const getAllReimbursements = async (req, res) => {
       status,
       category,
       employee,
-      page = 1,
-      limit = 10,
       sortBy = "createdAt",
       order = "desc",
     } = req.query;
@@ -231,26 +265,28 @@ export const getAllReimbursements = async (req, res) => {
     if (category) query.category = category;
     if (employee && req.user.role === "admin") query.employee = employee;
 
+    const pagination = parsePagination(req.query.page, req.query.limit);
+    const safeSortBy = ["createdAt", "expenseDate", "amount", "status"].includes(sortBy) ? sortBy : "createdAt";
     const total = await Reimbursement.countDocuments(query);
     const reimbursements = await Reimbursement.find(query)
       .populate("employee", "name email employeeId department designation")
       .populate("reviewedBy", "name")
       .populate("managerReviewedBy", "name")
-      .sort({ [sortBy]: order === "desc" ? -1 : 1 })
-      .skip((page - 1) * limit)
-      .limit(parseInt(limit));
+      .sort({ [safeSortBy]: order === "asc" ? 1 : -1 })
+      .skip((pagination.page - 1) * pagination.limit)
+      .limit(pagination.limit);
 
     res.json({
       success: true,
       data: reimbursements,
       pagination: {
         total,
-        page: parseInt(page),
-        pages: Math.ceil(total / limit),
+        page: pagination.page,
+        pages: Math.ceil(total / pagination.limit),
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not load reimbursements");
   }
 };
 
@@ -277,13 +313,12 @@ export const reviewReimbursement = async (req, res) => {
     }
 
     const isManager = req.user.role === "manager";
+    const transition = getReviewTransition({ status: reimbursement.status, role: req.user.role, decision: status, allowUnderReview: !isManager });
+    if (!transition.ok) return res.status(400).json({ success: false, message: transition.message });
     if (isManager) {
       const employee = await User.findById(reimbursement.employee).select("managerId");
-      if (!employee?.managerId || !employee.managerId.equals(req.user._id)) {
+      if (!canManagerAccessRequest({ actorId: req.user._id, assignedManagerId: employee?.managerId, requestManagerId: reimbursement.managerId })) {
         return res.status(403).json({ success: false, message: "Request is outside your assigned team" });
-      }
-      if (reimbursement.status !== "pending_manager") {
-        return res.status(400).json({ success: false, message: "Can only review requests awaiting manager review" });
       }
       const note = String(managerRemarks ?? remarks ?? "").trim();
       if (note.length > 500) return res.status(400).json({ success: false, message: "Remarks must be 500 characters or fewer" });
@@ -292,14 +327,11 @@ export const reviewReimbursement = async (req, res) => {
       reimbursement.managerReviewedBy = req.user._id;
       reimbursement.managerReviewedAt = new Date();
       reimbursement.approvalHistory.push({ reviewer: req.user._id, role: "manager", action: status, remarks: note });
-      reimbursement.status = status === "approved" ? "pending_admin" : "rejected";
+      reimbursement.status = transition.status;
     } else {
-      if (!["pending", "pending_admin", "under_review"].includes(reimbursement.status)) {
-        return res.status(400).json({ success: false, message: "Can only review requests awaiting Admin review" });
-      }
       const note = String(adminRemarks ?? remarks ?? "").trim();
       if (note.length > 500) return res.status(400).json({ success: false, message: "Remarks must be 500 characters or fewer" });
-      reimbursement.status = status;
+      reimbursement.status = transition.status;
       reimbursement.adminRemarks = note;
       reimbursement.paymentStatus = paymentStatus || (status === "approved" ? "processing" : "unpaid");
       reimbursement.reviewedBy = req.user._id;
@@ -313,7 +345,7 @@ export const reviewReimbursement = async (req, res) => {
 
     res.json({ success: true, data: reimbursement });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not review reimbursement");
   }
 };
 
@@ -353,6 +385,6 @@ export const getMyStats = async (req, res) => {
       data: { stats, recentClaims, categorySpending },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not load reimbursement statistics");
   }
 };

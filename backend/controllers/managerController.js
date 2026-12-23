@@ -1,6 +1,7 @@
 import User from "../models/User.js";
 import Leave from "../models/Leave.js";
 import Reimbursement from "../models/Reimbursement.js";
+import { sendControllerError } from "../utils/http.js";
 
 const getTeamIds = (managerId) => User.find({ role: "employee", managerId }).distinct("_id");
 
@@ -11,7 +12,7 @@ export const getTeamEmployees = async (req, res) => {
       .sort({ name: 1 });
     res.json({ success: true, data: employees });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not load team employees");
   }
 };
 
@@ -38,6 +39,6 @@ export const getManagerDashboard = async (req, res) => {
 
     res.json({ success: true, data: { employees, leaveStats, reimbursementStats, recentLeaves, recentReimbursements } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendControllerError(res, error, "Could not load manager dashboard");
   }
 };
