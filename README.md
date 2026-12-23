@@ -115,47 +115,9 @@ Emp_Leave_Mangament_System/
 4. **Take Action** by approving, rejecting, or requesting modifications
 5. **Generate Reports** for leave analytics and trends
 
-## Configuration
-
-### Environment Variables
-```
-[Add environment variables if applicable]
-```
-
-### Database Setup
-```
-[Add database setup instructions if applicable]
-```
-
-### Authentication
-[Add authentication setup details if applicable]
-
-## Contributing
-
-We welcome contributions to improve this project. To contribute:
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-Please ensure your code follows the project's coding standards and includes appropriate documentation.
-
 ## License
 
 This project is licensed under the [MIT License](LICENSE) - see the LICENSE file for details.
-
-## Support
-
-For support, questions, or bug reports:
-
-- **Issues**: Please use the [GitHub Issues](https://github.com/Lakshya3704/Emp_Leave_Mangament_System/issues) page
-- **Email**: [Add your email contact]
-- **Documentation**: Check the project wiki for detailed guides
-
----
-
 **Last Updated**: May 13, 2026
 
 **Repository**: [Lakshya3704/Emp_Leave_Mangament_System](https://github.com/Lakshya3704/Emp_Leave_Mangament_System)
