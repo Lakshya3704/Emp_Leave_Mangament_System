@@ -1,123 +1,215 @@
-# Employee Leave Management System
+# Employee Leave & Reimbursement Management System
 
-A comprehensive web-based application for managing employee leave requests, approvals, and tracking within an organization. This system streamlines the leave management process, providing an intuitive interface for both employees and administrators.
+A MERN application that gives employees one place to request leave and reimbursement, lets assigned managers review their teams' requests, and lets administrators manage users and complete final reviews.
 
-## Table of Contents
+## Project overview
 
-- [Features](#features)
-- [Technology Stack](#technology-stack)
-- [Project Structure](#project-structure)
-- [Installation](#installation)
-- [Usage](#usage)
-- [Configuration](#configuration)
-- [Contributing](#contributing)
-- [License](#license)
-- [Support](#support)
+Leave and expense approvals are often handled through email and spreadsheets. That creates scattered records, unclear ownership, and poor status visibility. This application centralizes employee records, leave balances, requests, receipts, and approval history behind authenticated role-based access.
 
-## Features
+### Objectives
 
-### Employee Features
-- **Submit Leave Requests**: Easy-to-use form to request leaves with customizable date ranges
-- **Track Leave Balance**: Real-time view of available and used leave days
-- **Request History**: View all past and pending leave requests
-- **Request Status**: Monitor approval status with notifications
-- **Update Profile**: Manage personal and professional information
+- Provide clear Admin, Manager, and Employee workspaces.
+- Preserve existing Admin and Employee workflows while adding assigned-manager review.
+- Validate request data and enforce authorization on the server.
+- Track leave balances and request status through review stages.
+- Keep receipts private and make them available only through an authorized API request.
 
-### Administrator Features
-- **Approve/Reject Requests**: Review and manage employee leave requests
-- **Employee Management**: Add, edit, and manage employee records
-- **Leave Policy Configuration**: Set company-wide leave policies and limits
-- **Reports & Analytics**: Generate comprehensive leave reports and statistics
-- **Audit Trail**: Track all leave-related activities and changes
+## Features by role
 
-### System Features
-- **Role-Based Access Control**: Secure access with different user roles
-- **Responsive Design**: Works seamlessly on desktop, tablet, and mobile devices
-- **Data Validation**: Client-side and server-side validation for data integrity
-- **Search & Filter**: Quick and efficient leave request search and filtering
+### Employee
 
-## Technology Stack
+- Register and sign in; view or update profile details.
+- Apply for leave, view leave balance and history, and cancel eligible requests.
+- Submit reimbursement requests with a receipt and track their status.
+- View request details and updated review results.
 
-| Component | Technology | Percentage |
-|-----------|-----------|-----------|
-| Frontend Logic | JavaScript | 93.1% |
-| Styling | CSS | 6.8% |
-| Markup | HTML | 0.1% |
+### Manager
 
-### Additional Technologies
-- **Backend**: [Add backend technology if applicable]
-- **Database**: [Add database technology if applicable]
-- **Authentication**: [Add authentication method if applicable]
+- View a manager dashboard and assigned employee team.
+- Review leave and reimbursement requests belonging to assigned employees.
+- Approve a request to send it to Admin final review, or reject it with remarks.
+- Cannot access Admin-only routes or another manager's assigned team records.
 
-## Project Structure
+### Admin
 
+- View dashboard, employees, managers, and request queues.
+- Create and manage employees and managers, and assign employees to managers.
+- Review requests directly where they use the legacy Admin-first flow, or perform final review after manager approval.
+- Manage leave balances and register additional Admin accounts.
+
+## Technology stack
+
+| Area | Technologies |
+| --- | --- |
+| Frontend | React 18, JavaScript, React Router 6, Axios, Vite 5, CSS modules, Tailwind CSS tooling |
+| Backend | Node.js, Express 4, JavaScript ES modules, REST APIs, `express-validator` |
+| Database | MongoDB and Mongoose 8 |
+| Authentication | JWT (`jsonwebtoken`) and `bcryptjs` |
+| Uploads | Multer; local filesystem storage configured by `UPLOAD_DIR` |
+| Tests | Node.js built-in test runner (`node:test`) |
+
+Dependency versions and scripts are listed in `backend/package.json` and `frontend/package.json`; their lockfiles record resolved versions. No separate lint script is configured.
+
+## Architecture
+
+The React application calls the Express API with Axios. The API authenticates bearer JWTs, applies role middleware, validates IDs and request data, and uses Mongoose models for persistence. `User.managerId` links employees to managers. Leave and reimbursement records refer to their employee and capture the assigned manager and approval history.
+
+```mermaid
+flowchart LR
+  Browser[React application] -->|Axios /api requests + JWT| API[Express REST API]
+  API --> Auth[JWT and role middleware]
+  Auth --> Controllers[Controllers and validation]
+  Controllers --> Models[Mongoose models]
+  Models --> DB[(MongoDB)]
+  Controllers --> Uploads[Private receipt storage]
+  Admin[Admin] --> Browser
+  Manager[Manager] --> Browser
+  Employee[Employee] --> Browser
 ```
-Emp_Leave_Mangament_System/
-├── index.html
-├── styles/
-│   └── style.css
-├── scripts/
-│   └── main.js
-├── assets/
-│   ├── images/
-│   └── icons/
-├── README.md
-└── LICENSE
+
+### Folder structure
+
+```text
+.
+├── backend/
+│   ├── config/       # MongoDB connection
+│   ├── controllers/  # Auth, Admin, Manager, Employee, leave, balance, reimbursement
+│   ├── middleware/   # JWT/role checks, ID validation, upload filtering
+│   ├── models/       # User, Leave, LeaveBalance, Reimbursement
+│   ├── routes/       # REST route modules
+│   ├── seeds/        # Optional non-destructive demo seed
+│   ├── tests/        # Backend workflow and authorization tests
+│   └── utils/        # Shared workflow, date, pagination, and error helpers
+└── frontend/
+    ├── src/components/ # Shared UI, layouts, leave components, protected routes
+    ├── src/context/    # Authentication context
+    ├── src/pages/      # Admin, Manager, Employee and shared pages
+    ├── src/services/   # Axios API client
+    ├── src/utils/      # Role routing and session storage
+    └── tests/          # Frontend auth and role-routing tests
 ```
 
-## Installation
+## Database design
+
+- **User** has a role enum (`admin`, `manager`, `employee`), unique email and employee ID, active state, profile data, and optional `managerId` self-reference to a manager User.
+- **Leave** references an employee User and stores dates, type, computed business-day count, status, optional manager reference, reviewer fields, remarks, and approval history.
+- **LeaveBalance** references an employee and is unique by `(employee, year)`. Each leave type has total, used, and pending values.
+- **Reimbursement** references an employee User and stores amount, category, expense date, receipt filename, status, payment state, reviewer fields, remarks, and approval history.
+
+```mermaid
+erDiagram
+  USER ||--o{ USER : manages
+  USER ||--o{ LEAVE : submits
+  USER ||--o{ LEAVE_BALANCE : owns
+  USER ||--o{ REIMBURSEMENT : submits
+  USER ||--o{ LEAVE : reviews
+  USER ||--o{ REIMBURSEMENT : reviews
+```
+
+## Application workflow
+
+```mermaid
+sequenceDiagram
+  participant E as Employee
+  participant A as API
+  participant M as Assigned Manager
+  participant D as Admin
+  E->>A: Submit leave or reimbursement
+  A->>A: Validate, persist and assign manager stage
+  M->>A: Approve or reject assigned request
+  alt Manager approves
+    A->>D: Set request to pending_admin
+    D->>A: Perform final review
+  else Manager rejects
+    A->>E: Record rejection and remarks
+  end
+  A->>E: Return current request status
+```
+
+Legacy requests without a manager assignment remain compatible with Admin-first review. For leave, a pending balance is reserved at submission, released on rejection/cancellation, and moved to used on final approval.
+
+## Authentication and authorization
+
+Public registration creates Employees; Admin account creation requires an authenticated Admin. Login returns a JWT and user profile. Protected routes verify the bearer token, load the active user, and apply role checks. The frontend redirects each role to its own dashboard, but server-side middleware is the authorization boundary. Manager request access is checked against the employee's current `managerId` and the request's assigned `managerId`.
+
+## API overview
+
+All routes are prefixed by `/api`. These are route groups from the current Express router configuration; individual controller validation and response fields may vary.
+
+| Route group | Representative routes | Access |
+| --- | --- | --- |
+| `/auth` | `POST /login`, `POST /register`, `GET /me`, `PUT /profile`, `PUT /change-password`, `POST /register-admin` | Public login/Employee registration; authenticated profile; Admin-only Admin registration |
+| `/admin` | `GET /dashboard`, `/employees`, `/admins`, `/managers`; employee/manager create, update, deactivate routes | Admin |
+| `/manager` | `GET /dashboard`, `GET /employees` | Manager |
+| `/leaves` | `POST /`, `GET /my`, `/my-balance`, `/my-stats`, `/all`, `GET /:id`, `PUT /:id/cancel`, `PUT /:id/review`, `GET /dashboard-stats` | Employee/Manager for own records; Manager team and Admin review; Admin-only stats |
+| `/reimbursements` | `POST /`, `GET /my`, `/my-stats`, `/all`, `GET /:id`, `GET /:id/receipt`, `PUT /:id`, `PUT /:id/review`, `DELETE /:id` | Employee own requests; Manager assigned team; Admin final/admin functions |
+| `/leave-balances` | `GET /`, `GET /:employeeId`, `PUT /:employeeId`, `POST /reset` | Admin |
+| `/health` | `GET /api/health` | Health status and DB connection state |
+
+## Installation and local setup
 
 ### Prerequisites
-- Modern web browser (Chrome, Firefox, Safari, Edge)
-- [Node.js](https://nodejs.org/) (if applicable)
-- [Backend server setup] (if applicable)
 
-### Steps
+- Node.js 20+ and npm.
+- MongoDB available through a connection string.
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/Lakshya3704/Emp_Leave_Mangament_System.git
-   cd Emp_Leave_Mangament_System
-   ```
+### Install dependencies
 
-2. **Open the application**
-   ```bash
-   # For local development, simply open in your browser
-   open index.html
-   # Or use a local server
-   python -m http.server 8000
-   ```
+```sh
+cd backend
+npm install
+cd ../frontend
+npm install
+```
 
-3. **Configure settings** (if applicable)
-   - Update configuration files with your server details
-   - Set up database connections
-   - Configure authentication providers
+### Optional demo seed
 
-## Usage
+Configure the required seed values in the backend environment and run:
 
-### For Employees
+```sh
+cd backend
+npm run seed
+```
 
-1. **Log in** with your credentials
-2. **View Dashboard** to see leave balance and recent requests
-3. **Submit Leave Request**:
-   - Click "Request Leave"
-   - Select leave type (Sick, Personal, Vacation, etc.)
-   - Choose date range
-   - Add optional remarks
-   - Submit for approval
-4. **Track Status** in the "My Requests" section
+The seed script only creates missing users, balances, and sample leave records. Existing records are preserved. Do not use production credentials for demo seeding.
 
-### For Administrators
+### Run the application
 
-1. **Log in** with admin credentials
-2. **Navigate** to the Admin Dashboard
-3. **Review Requests** in the approval queue
-4. **Take Action** by approving, rejecting, or requesting modifications
-5. **Generate Reports** for leave analytics and trends
+Run these from separate terminals:
 
-## License
+```sh
+cd backend && npm run dev
+cd frontend && npm run dev
+```
 
-This project is licensed under the [MIT License](LICENSE) - see the LICENSE file for details.
-**Last Updated**: May 13, 2026
+## Testing and verification
 
-**Repository**: [Lakshya3704/Emp_Leave_Mangament_System](https://github.com/Lakshya3704/Emp_Leave_Mangament_System)
+```sh
+cd backend && npm test
+cd frontend && npm test && npm run build
+```
+
+Most recent recorded local run: backend **12/12 passed**, frontend **3/3 passed**, and Vite production build **passed**. Backend workflow tests stub Mongoose; they do not prove persistence against a running MongoDB. MongoDB was unavailable during the recorded run, so real database persistence and full browser workflows remain unverified. Neither package currently provides a lint script. See `CODE0_DEVELOPMENT_REPORT.md` for the full test scope and limitations.
+
+## Screenshots and demonstration
+
+No application screenshots were available in the workspace when this documentation was prepared. Capture and add genuine screenshots before submission:
+
+- [ ] Login page
+- [ ] Admin dashboard and manager assignment page
+- [ ] Manager dashboard and team request review
+- [ ] Employee dashboard and leave request/status
+- [ ] Employee reimbursement form and request status
+
+## Known limitations and future enhancements
+
+Known limitations from the current verification:
+
+- Real MongoDB persistence and live three-role browser workflows were not tested in this environment.
+- No lint command or lint configuration is present.
+- Receipt storage is local filesystem storage; production deployments need durable private storage and operational backup/retention policies.
+- The public GitHub state and historical secret exposure could not be independently inspected from this workspace.
+
+Possible future work includes MongoDB-backed integration tests, frontend component/browser tests, a lint and CI workflow, audit events for user/assignment changes, and private object storage for receipts.
+
+
