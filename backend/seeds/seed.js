@@ -16,9 +16,12 @@ const employeeNames = [
 const requireSeedConfig = () => {
   const employeeEmails = (process.env.SEED_EMPLOYEE_EMAILS || "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
   const values = [process.env.MONGODB_URI, process.env.SEED_ADMIN_EMAIL, process.env.SEED_ADMIN_PASSWORD,
-    process.env.SEED_MANAGER_EMAIL, process.env.SEED_MANAGER_PASSWORD, process.env.SEED_EMPLOYEE_PASSWORD];
-  if (values.some((value) => !value) || employeeEmails.length !== employeeNames.length) {
-    throw new Error("Set MONGODB_URI, SEED_ADMIN_EMAIL/PASSWORD, SEED_MANAGER_EMAIL/PASSWORD, SEED_EMPLOYEE_PASSWORD, and four comma-separated SEED_EMPLOYEE_EMAILS before seeding");
+    process.env.SEED_MANAGER_EMAIL, process.env.SEED_MANAGER_PASSWORD];
+  if (values.some((value) => !value)) {
+    throw new Error("Set MONGODB_URI, SEED_ADMIN_EMAIL/PASSWORD, and SEED_MANAGER_EMAIL/PASSWORD before seeding");
+  }
+  if (employeeEmails.length && (employeeEmails.length !== employeeNames.length || !process.env.SEED_EMPLOYEE_PASSWORD)) {
+    throw new Error("To seed sample employees, set SEED_EMPLOYEE_PASSWORD and four comma-separated SEED_EMPLOYEE_EMAILS");
   }
   return employeeEmails;
 };
@@ -52,7 +55,7 @@ const seedDB = async () => {
       password: process.env.SEED_MANAGER_PASSWORD, role: "manager", department: "Engineering", designation: "Manager",
     });
 
-    const employeeResults = await Promise.all(employeeNames.map(([name, department, designation], index) => findOrCreateUser({
+    const employeeResults = await Promise.all(employeeNames.slice(0, employeeEmails.length).map(([name, department, designation], index) => findOrCreateUser({
       name, email: employeeEmails[index], password: process.env.SEED_EMPLOYEE_PASSWORD,
       role: "employee", department, designation, managerId: manager._id,
     })));
