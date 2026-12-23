@@ -143,6 +143,8 @@ Before submission, review and commit the staged index removals and documentation
 
 Render deployment preparation adds a root Blueprint and pins Node.js to 22.20.0. The Blueprint defines one free Node web service, builds the frontend and serves its output from Express on the same origin as `/api`, uses `/api/health` as its health check, generates `JWT_SECRET`, and requests `MONGODB_URI` as a secret input. `backend/server.js` serves the built Vite files and falls back to `index.html` for client-side routes while leaving unknown `/api` paths outside the SPA fallback.
 
+The first Render build failed because Render sets `NODE_ENV=production`, which caused npm to omit the frontend's Vite dev dependency. `render.yaml` now uses `npm ci --include=dev --prefix frontend` for the frontend build step. The npm vulnerability counts in the Render log were audit warnings, not the build-stopping error. The updated command follows npm's documented rule that dependencies named by `--include` are installed even if the default omit list includes `dev` ([npm ci documentation](https://docs.npmjs.com/cli/commands/npm-ci/)).
+
 The Render service has **not** been created or deployed. Repository changes must first be committed and pushed to the existing GitHub remote; a Render account connected to that repository is required. The deployer must provide the production MongoDB URI and ensure Atlas network access allows the service to connect. The demo free plan uses ephemeral local storage, so receipts are not durable across service restarts, spin-down, or redeploys. A persistent private receipt store is required before relying on reimbursement upload history in production.
 
 ## Known limitations
