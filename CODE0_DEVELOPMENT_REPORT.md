@@ -64,14 +64,14 @@ Automated backend tests use Node's built-in test runner and issue HTTP requests 
 
 | Check | Actual result | Scope and limit |
 | --- | --- | --- |
-| `cd backend && npm.cmd test` | **13 passed, 0 failed** | Auth for all three roles, invalid login, registration role prevention, role authorization, Manager team scoping, leave review/balance transitions, reimbursement review and receipt access, upload validation, and SPA fallback exclusions. Mongoose is mocked. |
+| `cd backend && npm.cmd test` | **14 passed, 0 failed** | Auth for all three roles, invalid login, registration role prevention, role authorization, Manager team scoping, leave review/balance transitions, reimbursement review and receipt access, upload validation, SPA fallback exclusions, and Render CORS origin. Mongoose is mocked. |
 | `cd frontend && npm.cmd test` | **3 passed, 0 failed** | Role route selection, storage/logout, corrupted cached-user cleanup. |
 | `cd frontend && npm.cmd run build` | **Passed**; 144 modules built | Vite production build. Browserslist warned that local `caniuse-lite` data is 10 months old. |
 | `npm.cmd run lint` (backend and frontend) | **Unavailable** | Both packages report a missing `lint` script; ESLint is not declared in the frontend package. |
 | MongoDB persistence | **Partially verified** | Admin and Manager user records were seeded and both authenticated through the live API. Leave/reimbursement persistence was not verified against MongoDB. |
 | Browser-based end-to-end workflows | **Not run** | No live MongoDB-backed app was available. |
 
-The first backend test attempt was blocked by sandbox loopback restrictions. The suite was rerun with loopback access and passed all 13 tests. A deployment-path regression was found when the first SPA fallback returned the app shell for `/uploads/...`; the fallback now excludes `/api` and `/uploads`, and the regression test passes. The first frontend build attempt was blocked by sandbox filesystem access; it was rerun with workspace access and passed.
+The first backend test attempt was blocked by sandbox loopback restrictions. The suite was rerun with loopback access and passed all 14 tests. A deployment-path regression was found when the first SPA fallback returned the app shell for `/uploads/...`; the fallback now excludes `/api` and `/uploads`, and the regression test passes. The deployed browser then exposed a CORS configuration issue: asset requests carrying the Render origin received `Origin is not allowed by CORS`. The server now adds Render's `RENDER_EXTERNAL_URL` to its allowed origins, with a passing regression test. The first frontend build attempt was blocked by sandbox filesystem access; it was rerun with workspace access and passed.
 
 These results verify the tests and build commands shown, Admin/Manager user persistence and login, and the deployed-shape SPA route handling locally. They do not establish leave/reimbursement persistence or full browser behavior. No deployment or publishing was performed.
 
@@ -141,7 +141,7 @@ Before submission, review and commit the staged index removals and documentation
 
 ## Render deployment preparation
 
-Render deployment preparation adds a root Blueprint and pins Node.js to 22.20.0. The Blueprint defines one free Node web service, builds the frontend and serves its output from Express on the same origin as `/api`, uses `/api/health` as its health check, generates `JWT_SECRET`, and requests `MONGODB_URI` as a secret input. `backend/server.js` serves the built Vite files and falls back to `index.html` for client-side routes while leaving unknown `/api` paths outside the SPA fallback.
+Render deployment preparation adds a root Blueprint and pins Node.js to 22.20.0. The Blueprint defines one free Node web service, builds the frontend and serves its output from Express on the same origin as `/api`, uses `/api/health` as its health check, generates `JWT_SECRET`, and requests `MONGODB_URI` as a secret input. `backend/server.js` serves the built Vite files, falls back to `index.html` for client-side routes while leaving unknown `/api` and `/uploads` paths outside the SPA fallback, and allows Render's documented `RENDER_EXTERNAL_URL` origin so browser module/style requests pass CORS.
 
 The first Render build failed because Render sets `NODE_ENV=production`, which caused npm to omit the frontend's Vite dev dependency. `render.yaml` now uses `npm ci --include=dev --prefix frontend` for the frontend build step. The npm vulnerability counts in the Render log were audit warnings, not the build-stopping error. The updated command follows npm's documented rule that dependencies named by `--include` are installed even if the default omit list includes `dev` ([npm ci documentation](https://docs.npmjs.com/cli/commands/npm-ci/)).
 

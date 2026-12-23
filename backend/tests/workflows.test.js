@@ -12,6 +12,7 @@ process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = "test-only-secret-not-for-production";
 process.env.JWT_EXPIRE = "1h";
 process.env.UPLOAD_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "leave-reimbursement-test-"));
+process.env.RENDER_EXTERNAL_URL = "https://leave-reimbursement-test.onrender.com";
 
 const [{ createApp }, { default: User }, { default: Leave }, { default: LeaveBalance }, { default: Reimbursement }, { getReviewTransition, canManagerAccessRequest }, { calculateBusinessDays, isValidLeavePeriod, parseBoolean }, uploadModule] = await Promise.all([
   import("../server.js"),
@@ -297,4 +298,10 @@ test("production SPA fallback serves client routes but not API or upload paths",
   assert.match(await clientRoute.text(), /<div id="root">/);
   assert.equal((await call("/api/unknown-route")).status, 404);
   assert.equal((await call("/uploads/private-receipt.pdf")).status, 404);
+});
+
+test("CORS allows the deployed Render origin", async () => {
+  const response = await call("/api/health", { headers: { Origin: process.env.RENDER_EXTERNAL_URL } });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("access-control-allow-origin"), process.env.RENDER_EXTERNAL_URL);
 });

@@ -16,12 +16,15 @@ import managerRoutes from "./routes/managerRoutes.js";
 
 export const createApp = () => {
   const app = express();
-  const allowedOrigins = (process.env.CLIENT_ORIGIN || "http://localhost:5173")
-    .split(",").map((origin) => origin.trim()).filter(Boolean);
+  const allowedOrigins = new Set([
+    ...(process.env.CLIENT_ORIGIN || "http://localhost:5173")
+      .split(",").map((origin) => origin.trim()).filter(Boolean),
+    process.env.RENDER_EXTERNAL_URL,
+  ].filter(Boolean));
 
   app.use(cors({
     origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+      if (!origin || allowedOrigins.has(origin)) return callback(null, true);
       const error = new Error("Origin is not allowed by CORS");
       error.statusCode = 403;
       return callback(error);

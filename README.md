@@ -200,7 +200,7 @@ cd backend && npm test
 cd frontend && npm test && npm run build
 ```
 
-Most recent recorded local run: backend **13/13 passed**, frontend **3/3 passed**, and Vite production build **passed**. Admin and Manager seed logins were also verified against the configured MongoDB. Backend leave and reimbursement workflow tests stub Mongoose, so persistence of those request types has not been verified. Neither package currently provides a lint script. See `CODE0_DEVELOPMENT_REPORT.md` for the full test scope and limitations.
+Most recent recorded local run: backend **14/14 passed**, frontend **3/3 passed**, and Vite production build **passed**. Admin and Manager seed logins were also verified against the configured MongoDB. Backend leave and reimbursement workflow tests stub Mongoose, so persistence of those request types has not been verified. Neither package currently provides a lint script. See `CODE0_DEVELOPMENT_REPORT.md` for the full test scope and limitations.
 
 ## Screenshots and demonstration
 
