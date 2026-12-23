@@ -9,7 +9,7 @@ import {
   reviewReimbursement,
   getMyStats,
 } from "../controllers/reimbursementController.js";
-import { protect, authorize } from "../middleware/auth.js";
+import { protect, authorize, validateObjectId } from "../middleware/auth.js";
 import upload from "../middleware/upload.js";
 
 const router = express.Router();
@@ -27,17 +27,18 @@ router.get("/my", authorize("employee"), getMyReimbursements);
 router.get("/my-stats", authorize("employee"), getMyStats);
 router.put(
   "/:id",
+  validateObjectId(),
   authorize("employee"),
   upload.single("receipt"),
   updateReimbursement,
 );
-router.delete("/:id", authorize("employee"), deleteReimbursement);
+router.delete("/:id", validateObjectId(), authorize("employee"), deleteReimbursement);
 
 // Admin routes
-router.get("/all", authorize("admin"), getAllReimbursements);
-router.put("/:id/review", authorize("admin"), reviewReimbursement);
+router.get("/all", authorize("admin", "manager"), getAllReimbursements);
+router.put("/:id/review", validateObjectId(), authorize("admin", "manager"), reviewReimbursement);
 
 // Shared
-router.get("/:id", getReimbursement);
+router.get("/:id", validateObjectId(), getReimbursement);
 
 export default router;

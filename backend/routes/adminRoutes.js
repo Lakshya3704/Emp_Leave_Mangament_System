@@ -6,8 +6,12 @@ import {
   createEmployee,
   updateEmployee,
   deleteEmployee,
+  getManagers,
+  createManager,
+  updateManager,
+  deactivateManager,
 } from "../controllers/adminController.js";
-import { protect, authorize } from "../middleware/auth.js";
+import { protect, authorize, validateObjectId } from "../middleware/auth.js";
 
 const router = express.Router();
 
@@ -18,7 +22,11 @@ router.get("/dashboard", getDashboardStats);
 router.get("/employees", getAllEmployees);
 router.get("/admins", getAllAdmins);
 router.post("/employees", createEmployee);
-router.put("/employees/:id", updateEmployee);
-router.delete("/employees/:id", deleteEmployee);
+router.put("/employees/:id", validateObjectId(), updateEmployee);
+router.delete("/employees/:id", validateObjectId(), deleteEmployee);
+router.get("/managers", getManagers);
+router.post("/managers", createManager);
+router.put("/managers/:id", validateObjectId(), updateManager);
+router.delete("/managers/:id", validateObjectId(), deactivateManager);
 
 export default router;

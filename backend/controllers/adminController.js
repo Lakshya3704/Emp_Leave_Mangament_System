@@ -1,5 +1,6 @@
 import User from "../models/User.js";
 import Reimbursement from "../models/Reimbursement.js";
+import Leave from "../models/Leave.js";
 
 
 export const getDashboardStats = async (req, res) => {
@@ -10,10 +11,11 @@ export const getDashboardStats = async (req, res) => {
       isActive: true,
     });
     const totalAdmins = await User.countDocuments({ role: "admin" });
+    const totalManagers = await User.countDocuments({ role: "manager" });
 
     const totalReimbursements = await Reimbursement.countDocuments();
     const pendingReimbursements = await Reimbursement.countDocuments({
-      status: "pending",
+      status: { $in: ["pending", "pending_manager", "pending_admin", "under_review"] },
     });
     const approvedReimbursements = await Reimbursement.countDocuments({
       status: "approved",
@@ -29,7 +31,7 @@ export const getDashboardStats = async (req, res) => {
     const totalApprovedAmount = totalAmountResult[0]?.total || 0;
 
     const pendingAmountResult = await Reimbursement.aggregate([
-      { $match: { status: "pending" } },
+      { $match: { status: { $in: ["pending", "pending_manager", "pending_admin", "under_review"] } } },
       { $group: { _id: null, total: { $sum: "$amount" } } },
     ]);
     const totalPendingAmount = pendingAmountResult[0]?.total || 0;
@@ -75,6 +77,7 @@ export const getDashboardStats = async (req, res) => {
         totalEmployees,
         activeEmployees,
         totalAdmins,
+        totalManagers,
         totalReimbursements,
         pendingReimbursements,
         approvedReimbursements,
@@ -112,6 +115,7 @@ export const getAllEmployees = async (req, res) => {
 
     const total = await User.countDocuments(query);
     const employees = await User.find(query)
+      .populate("managerId", "name email")
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(parseInt(limit));
@@ -152,13 +156,17 @@ export const getAllAdmins = async (req, res) => {
 // @route   POST /api/admin/employees
 export const createEmployee = async (req, res) => {
   try {
-    const { name, email, password, department, designation, phone } = req.body;
+    const { name, email, password, department, designation, phone, managerId } = req.body;
+
+    if (!name?.trim() || !email?.trim() || !password) return res.status(400).json({ success: false, message: "Name, email, and password are required" });
+    if (password.length < 6) return res.status(400).json({ success: false, message: "Password must be at least 6 characters" });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ success: false, message: "Please provide a valid email" });
 
     const existingUser = await User.findOne({
       email: email.toLowerCase(),
     });
     if (existingUser) {
-      return res.status(400).json({
+      return res.status(409).json({
         success: false,
         message: "Email already in use",
       });
@@ -172,6 +180,7 @@ export const createEmployee = async (req, res) => {
       department,
       designation,
       phone,
+      managerId: managerId || null,
     });
 
     res.status(201).json({
@@ -179,7 +188,7 @@ export const createEmployee = async (req, res) => {
       data: employee,
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.code === 11000 ? 409 : error.name === "ValidationError" || error.name === "CastError" ? 400 : 500).json({ success: false, message: error.message });
   }
 };
 
@@ -187,11 +196,13 @@ export const createEmployee = async (req, res) => {
 // @route   PUT /api/admin/employees/:id
 export const updateEmployee = async (req, res) => {
   try {
-    const { name, email, department, designation, phone, isActive } = req.body;
+    const { name, email, department, designation, phone, isActive, managerId } = req.body;
+    const updates = { name, email, department, designation, phone, isActive };
+    if (Object.prototype.hasOwnProperty.call(req.body, "managerId")) updates.managerId = managerId || null;
 
-    const employee = await User.findByIdAndUpdate(
-      req.params.id,
-      { name, email, department, designation, phone, isActive },
+    const employee = await User.findOneAndUpdate(
+      { _id: req.params.id, role: "employee" },
+      updates,
       { new: true, runValidators: true },
     );
 
@@ -202,9 +213,18 @@ export const updateEmployee = async (req, res) => {
       });
     }
 
+    await Promise.all([
+      Leave.updateMany({ employee: employee._id, status: "pending_manager" }, employee.managerId
+        ? { $set: { managerId: employee.managerId } }
+        : { $set: { managerId: null, status: "pending" } }),
+      Reimbursement.updateMany({ employee: employee._id, status: "pending_manager" }, employee.managerId
+        ? { $set: { managerId: employee.managerId } }
+        : { $set: { managerId: null, status: "pending" } }),
+    ]);
+
     res.json({ success: true, data: employee });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.code === 11000 ? 409 : error.name === "ValidationError" || error.name === "CastError" ? 400 : 500).json({ success: false, message: error.message });
   }
 };
 
@@ -212,7 +232,7 @@ export const updateEmployee = async (req, res) => {
 // @route   DELETE /api/admin/employees/:id
 export const deleteEmployee = async (req, res) => {
   try {
-    const employee = await User.findById(req.params.id);
+    const employee = await User.findOne({ _id: req.params.id, role: "employee" });
 
     if (!employee) {
       return res.status(404).json({
@@ -228,6 +248,58 @@ export const deleteEmployee = async (req, res) => {
       success: true,
       message: "Employee deactivated successfully",
     });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const getManagers = async (req, res) => {
+  try {
+    const managers = await User.find({ role: "manager" }).select("-password").sort({ name: 1 });
+    res.json({ success: true, data: managers });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const createManager = async (req, res) => {
+  try {
+    const { name, email, password, department, designation, phone } = req.body;
+    if (!name?.trim() || !email?.trim() || !password) return res.status(400).json({ success: false, message: "Name, email, and password are required" });
+    if (password.length < 6) return res.status(400).json({ success: false, message: "Password must be at least 6 characters" });
+    const normalizedEmail = email.trim().toLowerCase();
+    if (await User.exists({ email: normalizedEmail })) return res.status(409).json({ success: false, message: "Email already in use" });
+    const manager = await User.create({ name: name.trim(), email: normalizedEmail, password, role: "manager", department, designation, phone });
+    res.status(201).json({ success: true, data: manager });
+  } catch (error) {
+    res.status(error.name === "ValidationError" ? 400 : 500).json({ success: false, message: error.message });
+  }
+};
+
+export const updateManager = async (req, res) => {
+  try {
+    const { name, email, department, designation, phone, isActive } = req.body;
+    if (isActive === false) return res.status(400).json({ success: false, message: "Use the deactivate action to safely unassign this manager's team" });
+    const manager = await User.findOneAndUpdate(
+      { _id: req.params.id, role: "manager" },
+      { name, email: email?.trim().toLowerCase(), department, designation, phone, isActive },
+      { new: true, runValidators: true },
+    );
+    if (!manager) return res.status(404).json({ success: false, message: "Manager not found" });
+    res.json({ success: true, data: manager });
+  } catch (error) {
+    res.status(error.code === 11000 ? 409 : error.name === "ValidationError" ? 400 : 500).json({ success: false, message: error.message });
+  }
+};
+
+export const deactivateManager = async (req, res) => {
+  try {
+    const manager = await User.findOneAndUpdate({ _id: req.params.id, role: "manager" }, { isActive: false }, { new: true });
+    if (!manager) return res.status(404).json({ success: false, message: "Manager not found" });
+    await User.updateMany({ role: "employee", managerId: manager._id }, { $set: { managerId: null } });
+    await Leave.updateMany({ managerId: manager._id, status: "pending_manager" }, { $set: { managerId: null, status: "pending" } });
+    await Reimbursement.updateMany({ managerId: manager._id, status: "pending_manager" }, { $set: { managerId: null, status: "pending" } });
+    res.json({ success: true, message: "Manager deactivated successfully" });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

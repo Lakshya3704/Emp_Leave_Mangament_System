@@ -47,6 +47,13 @@ const AdminDashboard = () => {
       subtitle: `${data?.activeEmployees || 0} active`,
     },
     {
+      title: "Managers",
+      value: data?.totalManagers || 0,
+      icon: HiOutlineUsers,
+      color: "indigo",
+      subtitle: "Active and inactive accounts",
+    },
+    {
       title: "Pending Claims",
       value: data?.pendingReimbursements || 0,
       icon: HiOutlineClock,

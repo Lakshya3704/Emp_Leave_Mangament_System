@@ -1,4 +1,5 @@
 import Reimbursement from "../models/Reimbursement.js";
+import User from "../models/User.js";
 
 // ============ EMPLOYEE CONTROLLERS ============
 
@@ -10,6 +11,8 @@ export const createReimbursement = async (req, res) => {
 
     const reimbursement = await Reimbursement.create({
       employee: req.user._id,
+      managerId: req.user.managerId || null,
+      status: req.user.managerId ? "pending_manager" : "pending",
       title,
       description,
       amount,
@@ -28,7 +31,7 @@ export const createReimbursement = async (req, res) => {
       data: reimbursement,
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.code === 11000 ? 409 : error.name === "ValidationError" || error.name === "CastError" ? 400 : 500).json({ success: false, message: error.message });
   }
 };
 
@@ -46,6 +49,7 @@ export const getMyReimbursements = async (req, res) => {
     const total = await Reimbursement.countDocuments(query);
     const reimbursements = await Reimbursement.find(query)
       .populate("reviewedBy", "name")
+      .populate("managerReviewedBy", "name")
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(parseInt(limit));
@@ -103,6 +107,14 @@ export const getReimbursement = async (req, res) => {
       });
     }
 
+    if (req.user.role === "manager" && (!reimbursement.managerId || !reimbursement.managerId.equals(req.user._id))) {
+      return res.status(403).json({ success: false, message: "Not authorized to view this reimbursement" });
+    }
+    if (req.user.role === "manager") {
+      const employee = await User.findById(reimbursement.employee._id).select("managerId");
+      if (!employee?.managerId?.equals(req.user._id)) return res.status(403).json({ success: false, message: "Employee is no longer assigned to your team" });
+    }
+
     res.json({ success: true, data: reimbursement });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -129,7 +141,7 @@ export const updateReimbursement = async (req, res) => {
       });
     }
 
-    if (reimbursement.status !== "pending") {
+    if (!["pending", "pending_manager"].includes(reimbursement.status)) {
       return res.status(400).json({
         success: false,
         message: "Can only edit pending reimbursements",
@@ -177,7 +189,7 @@ export const deleteReimbursement = async (req, res) => {
       });
     }
 
-    if (reimbursement.status !== "pending") {
+    if (!["pending", "pending_manager"].includes(reimbursement.status)) {
       return res.status(400).json({
         success: false,
         message: "Can only delete pending reimbursements",
@@ -209,15 +221,21 @@ export const getAllReimbursements = async (req, res) => {
     } = req.query;
 
     let query = {};
+    if (req.user.role === "manager") {
+      const teamIds = await User.find({ role: "employee", managerId: req.user._id }).distinct("_id");
+      query.employee = { $in: teamIds };
+      query.managerId = req.user._id;
+    }
 
     if (status) query.status = status;
     if (category) query.category = category;
-    if (employee) query.employee = employee;
+    if (employee && req.user.role === "admin") query.employee = employee;
 
     const total = await Reimbursement.countDocuments(query);
     const reimbursements = await Reimbursement.find(query)
       .populate("employee", "name email employeeId department designation")
       .populate("reviewedBy", "name")
+      .populate("managerReviewedBy", "name")
       .sort({ [sortBy]: order === "desc" ? -1 : 1 })
       .skip((page - 1) * limit)
       .limit(parseInt(limit));
@@ -240,7 +258,7 @@ export const getAllReimbursements = async (req, res) => {
 // @route   PUT /api/reimbursements/:id/review
 export const reviewReimbursement = async (req, res) => {
   try {
-    const { status, adminRemarks, paymentStatus } = req.body;
+    const { status, adminRemarks, managerRemarks, remarks, paymentStatus } = req.body;
 
     if (!["approved", "rejected", "under_review"].includes(status)) {
       return res.status(400).json({
@@ -249,20 +267,7 @@ export const reviewReimbursement = async (req, res) => {
       });
     }
 
-    const reimbursement = await Reimbursement.findByIdAndUpdate(
-      req.params.id,
-      {
-        status,
-        adminRemarks,
-        paymentStatus:
-          paymentStatus || (status === "approved" ? "processing" : "unpaid"),
-        reviewedBy: req.user._id,
-        reviewedAt: new Date(),
-      },
-      { new: true },
-    )
-      .populate("employee", "name email employeeId department")
-      .populate("reviewedBy", "name");
+    const reimbursement = await Reimbursement.findById(req.params.id);
 
     if (!reimbursement) {
       return res.status(404).json({
@@ -270,6 +275,41 @@ export const reviewReimbursement = async (req, res) => {
         message: "Reimbursement not found",
       });
     }
+
+    const isManager = req.user.role === "manager";
+    if (isManager) {
+      const employee = await User.findById(reimbursement.employee).select("managerId");
+      if (!employee?.managerId || !employee.managerId.equals(req.user._id)) {
+        return res.status(403).json({ success: false, message: "Request is outside your assigned team" });
+      }
+      if (reimbursement.status !== "pending_manager") {
+        return res.status(400).json({ success: false, message: "Can only review requests awaiting manager review" });
+      }
+      const note = String(managerRemarks ?? remarks ?? "").trim();
+      if (note.length > 500) return res.status(400).json({ success: false, message: "Remarks must be 500 characters or fewer" });
+      reimbursement.managerId = req.user._id;
+      reimbursement.managerRemarks = note;
+      reimbursement.managerReviewedBy = req.user._id;
+      reimbursement.managerReviewedAt = new Date();
+      reimbursement.approvalHistory.push({ reviewer: req.user._id, role: "manager", action: status, remarks: note });
+      reimbursement.status = status === "approved" ? "pending_admin" : "rejected";
+    } else {
+      if (!["pending", "pending_admin", "under_review"].includes(reimbursement.status)) {
+        return res.status(400).json({ success: false, message: "Can only review requests awaiting Admin review" });
+      }
+      const note = String(adminRemarks ?? remarks ?? "").trim();
+      if (note.length > 500) return res.status(400).json({ success: false, message: "Remarks must be 500 characters or fewer" });
+      reimbursement.status = status;
+      reimbursement.adminRemarks = note;
+      reimbursement.paymentStatus = paymentStatus || (status === "approved" ? "processing" : "unpaid");
+      reimbursement.reviewedBy = req.user._id;
+      reimbursement.reviewedAt = new Date();
+      if (status !== "under_review") reimbursement.approvalHistory.push({ reviewer: req.user._id, role: "admin", action: status, remarks: note });
+    }
+    await reimbursement.save();
+    await reimbursement.populate("employee", "name email employeeId department");
+    await reimbursement.populate("reviewedBy", "name");
+    await reimbursement.populate("managerReviewedBy", "name");
 
     res.json({ success: true, data: reimbursement });
   } catch (error) {

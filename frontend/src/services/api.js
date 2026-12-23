@@ -1,7 +1,7 @@
 import axios from "axios";
 
 const API = axios.create({
-  baseURL: "http://localhost:5000/api",
+  baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000/api",
   headers: { "Content-Type": "application/json" },
 });
 
@@ -46,6 +46,12 @@ export const createEmployeeAPI = (data) => API.post("/admin/employees", data);
 export const updateEmployeeAPI = (id, data) =>
   API.put(`/admin/employees/${id}`, data);
 export const deleteEmployeeAPI = (id) => API.delete(`/admin/employees/${id}`);
+export const getManagersAPI = () => API.get("/admin/managers");
+export const createManagerAPI = (data) => API.post("/admin/managers", data);
+export const updateManagerAPI = (id, data) => API.put(`/admin/managers/${id}`, data);
+export const deactivateManagerAPI = (id) => API.delete(`/admin/managers/${id}`);
+export const getManagerDashboardAPI = () => API.get("/manager/dashboard");
+export const getManagerEmployeesAPI = () => API.get("/manager/employees");
 
 // ========== REIMBURSEMENTS ==========
 export const createReimbursementAPI = (data) =>
@@ -72,7 +78,7 @@ export const getProfileAPI = () => API.get("/employee/profile");
 export const updateProfileAPI = (data) => API.put("/employee/profile", data);
 
 // ========== LEAVES ========== ⭐ NEW
-export const applyLeaveAPI = (data) => API.post("/leaves", data);
+export const applyLeaveAPI = (data) => API.post("/leaves", data, data instanceof FormData ? { headers: { "Content-Type": "multipart/form-data" } } : undefined);
 export const getMyLeavesAPI = (params) => API.get("/leaves/my", { params });
 export const getMyLeaveBalanceAPI = () => API.get("/leaves/my-balance");
 export const getMyLeaveStatsAPI = () => API.get("/leaves/my-stats");

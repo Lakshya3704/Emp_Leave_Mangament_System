@@ -4,6 +4,7 @@ import {
   createEmployeeAPI,
   updateEmployeeAPI,
   deleteEmployeeAPI,
+  getManagersAPI,
 } from "../../services/api";
 import Modal from "../../components/Common/Modal";
 import toast from "react-hot-toast";
@@ -18,6 +19,7 @@ import styles from "./ManageEmployees.module.css";
 
 const ManageEmployees = () => {
   const [employees, setEmployees] = useState([]);
+  const [managers, setManagers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [showModal, setShowModal] = useState(false);
@@ -30,11 +32,14 @@ const ManageEmployees = () => {
     department: "",
     designation: "",
     phone: "",
+    managerId: "",
   });
 
   useEffect(() => {
     fetchEmployees();
   }, [search, pagination.page]);
+
+  useEffect(() => { getManagersAPI().then((res) => setManagers(res.data.data.filter((manager) => manager.isActive))).catch(() => toast.error("Failed to load managers")); }, []);
 
   const fetchEmployees = async () => {
     try {
@@ -80,6 +85,7 @@ const ManageEmployees = () => {
       department: emp.department,
       designation: emp.designation,
       phone: emp.phone,
+      managerId: emp.managerId?._id || emp.managerId || "",
     });
     setShowModal(true);
   };
@@ -104,6 +110,7 @@ const ManageEmployees = () => {
       department: "",
       designation: "",
       phone: "",
+      managerId: "",
     });
     setEditingEmployee(null);
   };
@@ -158,6 +165,7 @@ const ManageEmployees = () => {
                 <th className="pb-3 font-medium">ID</th>
                 <th className="pb-3 font-medium">Department</th>
                 <th className="pb-3 font-medium">Designation</th>
+                <th className="pb-3 font-medium">Manager</th>
                 <th className="pb-3 font-medium">Status</th>
                 <th className="pb-3 font-medium">Joined</th>
                 <th className="pb-3 pr-4 font-medium text-right">Actions</th>
@@ -166,13 +174,13 @@ const ManageEmployees = () => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="text-center py-8 text-gray-400">
+                  <td colSpan="8" className="text-center py-8 text-gray-400">
                     Loading...
                   </td>
                 </tr>
               ) : employees.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="text-center py-8 text-gray-400">
+                  <td colSpan="8" className="text-center py-8 text-gray-400">
                     No employees found
                   </td>
                 </tr>
@@ -204,6 +212,7 @@ const ManageEmployees = () => {
                     <td className="py-3.5 text-gray-600">
                       {emp.designation || "-"}
                     </td>
+                    <td className="py-3.5 text-gray-600">{emp.managerId?.name || "Unassigned"}</td>
                     <td className="py-3.5">
                       <span
                         className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium ${
@@ -380,6 +389,14 @@ const ManageEmployees = () => {
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
               className="input-field"
             />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Assigned Manager</label>
+            <select value={form.managerId || ""} onChange={(e) => setForm({ ...form, managerId: e.target.value })} className="input-field">
+              <option value="">No manager (Admin review)</option>
+              {managers.map((manager) => <option key={manager._id} value={manager._id}>{manager.name} · {manager.department}</option>)}
+            </select>
           </div>
 
           <div className="flex gap-3 pt-4">

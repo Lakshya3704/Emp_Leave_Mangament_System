@@ -1,4 +1,6 @@
 const statusConfig = {
+  pending_manager: { bg: "bg-amber-100", text: "text-amber-800", dot: "bg-amber-500", label: "Pending Manager" },
+  pending_admin: { bg: "bg-indigo-100", text: "text-indigo-800", dot: "bg-indigo-500", label: "Pending Admin" },
   pending: {
     bg: "bg-amber-100",
     text: "text-amber-800",

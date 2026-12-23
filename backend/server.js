@@ -10,6 +10,7 @@ import employeeRoutes from "./routes/employeeRoutes.js";
 import reimbursementRoutes from "./routes/reimbursementRoutes.js";
 import leaveRoutes from "./routes/leaveRoutes.js";
 import leaveBalanceRoutes from "./routes/leaveBalanceRoutes.js";
+import managerRoutes from "./routes/managerRoutes.js";
 
 dotenv.config();
 
@@ -41,6 +42,7 @@ app.use("/api/employee", employeeRoutes);
 app.use("/api/reimbursements", reimbursementRoutes);
 app.use("/api/leaves", leaveRoutes);
 app.use("/api/leave-balances", leaveBalanceRoutes);
+app.use("/api/manager", managerRoutes);
 
 // Health check
 app.get("/api/health", (req, res) => {

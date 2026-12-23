@@ -3,6 +3,7 @@ import { useAuth } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminLayout from "./components/Layout/AdminLayout";
 import EmployeeLayout from "./components/Layout/EmployeeLayout";
+import ManagerLayout from "./components/Layout/ManagerLayout";
 
 
 import Login from "./pages/Login/Login";
@@ -20,6 +21,11 @@ import MyLeaves from "./pages/Employee/MyLeaves";
 import ApplyLeave from "./pages/Employee/ApplyLeave";
 import Profile from "./pages/Employee/Profile";
 import Loader from "./components/Common/Loader";
+import ManagerDashboard from "./pages/Manager/ManagerDashboard";
+import ManagerTeam from "./pages/Manager/ManagerTeam";
+import ManagerRequests from "./pages/Manager/ManagerRequests";
+import ManagerProfile from "./pages/Manager/ManagerProfile";
+import ManageManagers from "./pages/Admin/ManageManagers";
 
 function App() {
   const { user, loading } = useAuth();
@@ -37,7 +43,9 @@ function App() {
               to={
                 user.role === "admin"
                   ? "/admin/dashboard"
-                  : "/employee/dashboard"
+                  : user.role === "manager"
+                    ? "/manager/dashboard"
+                    : "/employee/dashboard"
               }
               replace
             />
@@ -54,7 +62,9 @@ function App() {
               to={
                 user.role === "admin"
                   ? "/admin/dashboard"
-                  : "/employee/dashboard"
+                  : user.role === "manager"
+                    ? "/manager/dashboard"
+                    : "/employee/dashboard"
               }
               replace
             />
@@ -125,6 +135,14 @@ function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/admin/managers" element={<ProtectedRoute allowedRoles={["admin"]}><AdminLayout><ManageManagers /></AdminLayout></ProtectedRoute>} />
+
+      {/* ========== MANAGER ========== */}
+      <Route path="/manager/dashboard" element={<ProtectedRoute allowedRoles={["manager"]}><ManagerLayout><ManagerDashboard /></ManagerLayout></ProtectedRoute>} />
+      <Route path="/manager/employees" element={<ProtectedRoute allowedRoles={["manager"]}><ManagerLayout><ManagerTeam /></ManagerLayout></ProtectedRoute>} />
+      <Route path="/manager/leaves" element={<ProtectedRoute allowedRoles={["manager"]}><ManagerLayout><ManagerRequests type="leave" /></ManagerLayout></ProtectedRoute>} />
+      <Route path="/manager/reimbursements" element={<ProtectedRoute allowedRoles={["manager"]}><ManagerLayout><ManagerRequests type="reimbursement" /></ManagerLayout></ProtectedRoute>} />
+      <Route path="/manager/profile" element={<ProtectedRoute allowedRoles={["manager"]}><ManagerLayout><ManagerProfile /></ManagerLayout></ProtectedRoute>} />
 
       {/* ========== EMPLOYEE ========== */}
       <Route
@@ -197,7 +215,9 @@ function App() {
               user
                 ? user.role === "admin"
                   ? "/admin/dashboard"
-                  : "/employee/dashboard"
+                  : user.role === "manager"
+                    ? "/manager/dashboard"
+                    : "/employee/dashboard"
                 : "/login"
             }
             replace

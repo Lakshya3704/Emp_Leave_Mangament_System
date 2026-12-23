@@ -20,6 +20,7 @@ const Sidebar = () => {
   const adminLinks = [
     { to: "/admin/dashboard", icon: HiOutlineHome, label: "Dashboard" },
     { to: "/admin/employees", icon: HiOutlineUsers, label: "Employees" },
+    { to: "/admin/managers", icon: HiOutlineShieldCheck, label: "Managers" },
     {
       to: "/admin/reimbursements",
       icon: HiOutlineCurrencyRupee,
@@ -67,7 +68,15 @@ const Sidebar = () => {
     { to: "/employee/profile", icon: HiOutlineUser, label: "Profile" },
   ];
 
-  const links = user?.role === "admin" ? adminLinks : employeeLinks;
+  const managerLinks = [
+    { to: "/manager/dashboard", icon: HiOutlineHome, label: "Dashboard" },
+    { to: "/manager/employees", icon: HiOutlineUsers, label: "My Team" },
+    { to: "/manager/leaves", icon: HiOutlineCalendar, label: "Leave Requests" },
+    { to: "/manager/reimbursements", icon: HiOutlineCurrencyRupee, label: "Reimbursements" },
+    { to: "/manager/profile", icon: HiOutlineUser, label: "My Profile" },
+  ];
+
+  const links = user?.role === "admin" ? adminLinks : user?.role === "manager" ? managerLinks : employeeLinks;
 
   return (
     <aside className={styles.sidebar}>
@@ -78,7 +87,7 @@ const Sidebar = () => {
         <div>
           <h1 className={styles.logoText}>ReimburseHub</h1>
           <span className={styles.logoSub}>
-            {user?.role === "admin" ? "Admin Panel" : "Employee Portal"}
+            {user?.role === "admin" ? "Admin Panel" : user?.role === "manager" ? "Manager Portal" : "Employee Portal"}
           </span>
         </div>
       </div>
@@ -103,17 +112,17 @@ const Sidebar = () => {
         <div className={styles.footerCard}>
           <p className="text-xs text-gray-500">Logged in as</p>
           <p className="text-sm font-semibold text-gray-700 truncate">
-            {user?.firstName} {user?.lastName}
+            {user?.name}
           </p>
           <p className="text-xs text-gray-400">{user?.employeeId}</p>
           <span
             className={`inline-block mt-1 text-xs px-2 py-0.5 rounded-full font-medium ${
               user?.role === "admin"
                 ? "bg-purple-100 text-purple-700"
-                : "bg-blue-100 text-blue-700"
+                : user?.role === "manager" ? "bg-amber-100 text-amber-700" : "bg-blue-100 text-blue-700"
             }`}
           >
-            {user?.role === "admin" ? "Admin" : "Employee"}
+            {user?.role === "admin" ? "Admin" : user?.role === "manager" ? "Manager" : "Employee"}
           </span>
         </div>
       </div>

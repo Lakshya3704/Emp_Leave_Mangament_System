@@ -23,11 +23,7 @@ const Login = () => {
     setLoading(true);
     try {
       const userData = await login(email, password);
-      if (userData.role === "admin") {
-        navigate("/admin/dashboard");
-      } else {
-        navigate("/employee/dashboard");
-      }
+      navigate(userData.role === "admin" ? "/admin/dashboard" : userData.role === "manager" ? "/manager/dashboard" : "/employee/dashboard");
     } catch (err) {
       // handled in context
     } finally {

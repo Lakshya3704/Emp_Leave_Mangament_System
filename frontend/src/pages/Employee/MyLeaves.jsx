@@ -162,6 +162,8 @@ const MyLeaves = () => {
             >
               <option value="">All Status</option>
               <option value="pending">Pending</option>
+              <option value="pending_manager">Pending Manager</option>
+              <option value="pending_admin">Pending Admin</option>
               <option value="approved">Approved</option>
               <option value="rejected">Rejected</option>
               <option value="cancelled">Cancelled</option>
@@ -246,6 +248,7 @@ const MyLeaves = () => {
                       {leave.adminRemarks}
                     </div>
                   )}
+                  {leave.managerRemarks && <div className="mt-2 p-2 bg-amber-50 rounded text-xs text-gray-700"><span className="font-medium">Manager: </span>{leave.managerRemarks}</div>}
                 </div>
 
                 <div className="flex items-center gap-1 ml-4">
@@ -259,7 +262,7 @@ const MyLeaves = () => {
                   >
                     <HiOutlineEye size={16} />
                   </button>
-                  {["pending", "approved"].includes(leave.status) && (
+                  {["pending", "pending_manager", "pending_admin", "approved"].includes(leave.status) && (
                     <button
                       onClick={() => handleCancel(leave._id)}
                       className="p-1.5 hover:bg-red-50 rounded-lg text-red-500"
@@ -377,7 +380,7 @@ const MyLeaves = () => {
                   <p className="text-xs text-gray-400 mt-2">
                     Reviewed on {formatDate(selectedLeave.reviewedAt)}
                     {selectedLeave.reviewedBy &&
-                      ` by ${selectedLeave.reviewedBy.firstName} ${selectedLeave.reviewedBy.lastName}`}
+                      ` by ${selectedLeave.reviewedBy.name}`}
                   </p>
                 )}
               </div>

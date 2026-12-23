@@ -101,6 +101,8 @@ const MyReimbursements = () => {
           >
             <option value="">All Status</option>
             <option value="pending">Pending</option>
+              <option value="pending_manager">Pending Manager</option>
+              <option value="pending_admin">Pending Admin</option>
             <option value="under_review">Under Review</option>
             <option value="approved">Approved</option>
             <option value="rejected">Rejected</option>
@@ -156,6 +158,7 @@ const MyReimbursements = () => {
                       {claim.adminRemarks}
                     </div>
                   )}
+                  {claim.managerRemarks && <div className="mt-2 p-2 bg-amber-50 rounded text-xs text-gray-700"><span className="font-medium">Manager: </span>{claim.managerRemarks}</div>}
                 </div>
 
                 <div className="flex flex-col items-end gap-2 ml-4">
@@ -173,7 +176,7 @@ const MyReimbursements = () => {
                     >
                       <HiOutlineEye size={16} />
                     </button>
-                    {claim.status === "pending" && (
+                    {["pending", "pending_manager"].includes(claim.status) && (
                       <button
                         onClick={() => handleDelete(claim._id)}
                         className="p-1.5 hover:bg-red-50 rounded-lg text-red-500"

@@ -14,7 +14,7 @@ const Navbar = () => {
         <p className={styles.role}>
           {user?.role === "admin"
             ? "Administrator"
-            : user?.designation || "Employee"}
+            : user?.role === "manager" ? "Manager" : user?.designation || "Employee"}
           {user?.department && ` • ${user.department}`}
         </p>
       </div>

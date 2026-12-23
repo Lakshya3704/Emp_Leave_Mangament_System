@@ -51,7 +51,7 @@ const leaveSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["pending", "approved", "rejected", "cancelled"],
+      enum: ["pending", "pending_manager", "pending_admin", "approved", "rejected", "cancelled"],
       default: "pending",
     },
     adminRemarks: {
@@ -59,6 +59,17 @@ const leaveSchema = new mongoose.Schema(
       default: "",
       maxlength: 500,
     },
+    managerId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    managerRemarks: { type: String, default: "", maxlength: 500 },
+    managerReviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    managerReviewedAt: { type: Date, default: null },
+    approvalHistory: [{
+      reviewer: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+      role: { type: String, enum: ["manager", "admin"], required: true },
+      action: { type: String, enum: ["approved", "rejected"], required: true },
+      remarks: { type: String, default: "", maxlength: 500 },
+      at: { type: Date, default: Date.now },
+    }],
     reviewedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

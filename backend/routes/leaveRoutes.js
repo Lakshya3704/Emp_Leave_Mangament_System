@@ -10,7 +10,7 @@ import {
   getLeaveDashboardStats,
   getLeaveById,
 } from "../controllers/leaveController.js";
-import { protect, authorize } from "../middleware/auth.js";
+import { protect, authorize, validateObjectId } from "../middleware/auth.js";
 import upload from "../middleware/upload.js";
 
 const router = express.Router();
@@ -27,18 +27,18 @@ router.post(
 router.get("/my", authorize("employee", "manager"), getMyLeaves);
 router.get("/my-balance", authorize("employee", "manager"), getMyLeaveBalance);
 router.get("/my-stats", authorize("employee", "manager"), getMyLeaveStats);
-router.put("/:id/cancel", authorize("employee", "manager"), cancelLeave);
+router.put("/:id/cancel", validateObjectId(), authorize("employee", "manager"), cancelLeave);
 
 // ===== ADMIN ROUTES =====
 router.get("/all", authorize("admin", "manager"), getAllLeaves);
 router.get(
   "/dashboard-stats",
-  authorize("admin", "manager"),
+  authorize("admin"),
   getLeaveDashboardStats,
 );
-router.put("/:id/review", authorize("admin", "manager"), reviewLeave);
+router.put("/:id/review", validateObjectId(), authorize("admin", "manager"), reviewLeave);
 
 // ===== SHARED =====
-router.get("/:id", getLeaveById);
+router.get("/:id", validateObjectId(), getLeaveById);
 
 export default router;

@@ -186,7 +186,7 @@ const ManageLeaves = () => {
                 key={leave._id}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 text-blue-700 rounded-full text-xs font-medium"
               >
-                {leave.employee?.firstName} {leave.employee?.lastName}
+                {leave.employee?.name}
                 <span className="text-blue-400">
                   ({leave.employee?.department})
                 </span>
@@ -209,6 +209,8 @@ const ManageLeaves = () => {
           >
             <option value="">All Status</option>
             <option value="pending">Pending</option>
+            <option value="pending_manager">Pending Manager</option>
+            <option value="pending_admin">Pending Admin</option>
             <option value="approved">Approved</option>
             <option value="rejected">Rejected</option>
             <option value="cancelled">Cancelled</option>
@@ -268,7 +270,7 @@ const ManageLeaves = () => {
                     <td className="py-3.5 pl-4">
                       <div>
                         <p className="font-medium text-gray-700">
-                          {leave.employee?.firstName} {leave.employee?.lastName}
+                          {leave.employee?.name}
                         </p>
                         <p className="text-xs text-gray-400">
                           {leave.employee?.employeeId} •{" "}
@@ -311,7 +313,7 @@ const ManageLeaves = () => {
                         >
                           <HiOutlineEye size={16} />
                         </button>
-                        {leave.status === "pending" && (
+                        {["pending", "pending_admin"].includes(leave.status) && (
                           <>
                             <button
                               onClick={() => openReview(leave, "approved")}
@@ -384,8 +386,7 @@ const ManageLeaves = () => {
               <div>
                 <p className="text-xs text-gray-400 mb-1">Employee</p>
                 <p className="font-medium text-gray-800">
-                  {selectedLeave.employee?.firstName}{" "}
-                  {selectedLeave.employee?.lastName}
+                  {selectedLeave.employee?.name}
                 </p>
                 <p className="text-sm text-gray-500">
                   {selectedLeave.employee?.email}
@@ -451,8 +452,9 @@ const ManageLeaves = () => {
                 <p className="text-gray-700">{selectedLeave.adminRemarks}</p>
               </div>
             )}
+            {selectedLeave.managerRemarks && <div className="bg-amber-50 p-4 rounded-lg"><p className="text-xs text-gray-500 mb-1">Manager Remarks</p><p className="text-gray-700">{selectedLeave.managerRemarks}</p></div>}
 
-            {selectedLeave.status === "pending" && (
+            {["pending", "pending_admin"].includes(selectedLeave.status) && (
               <div className="flex gap-3 pt-4 border-t border-gray-100">
                 <button
                   onClick={() => {
@@ -499,8 +501,7 @@ const ManageLeaves = () => {
                 {selectedLeave.totalDays} day(s)
               </p>
               <p className="text-sm text-gray-500 mt-1">
-                By {selectedLeave.employee?.firstName}{" "}
-                {selectedLeave.employee?.lastName} •{" "}
+                By {selectedLeave.employee?.name} •{" "}
                 {new Date(selectedLeave.startDate).toLocaleDateString()} -{" "}
                 {new Date(selectedLeave.endDate).toLocaleDateString()}
               </p>

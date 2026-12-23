@@ -107,6 +107,8 @@ const ManageReimbursements = () => {
             >
               <option value="">All Status</option>
               <option value="pending">Pending</option>
+              <option value="pending_manager">Pending Manager</option>
+              <option value="pending_admin">Pending Admin</option>
               <option value="under_review">Under Review</option>
               <option value="approved">Approved</option>
               <option value="rejected">Rejected</option>
@@ -206,7 +208,7 @@ const ManageReimbursements = () => {
                         >
                           <HiOutlineEye size={16} />
                         </button>
-                        {(claim.status === "pending" ||
+                        {(["pending", "pending_admin"].includes(claim.status) ||
                           claim.status === "under_review") && (
                           <>
                             <button
@@ -369,8 +371,9 @@ const ManageReimbursements = () => {
                 <p className="text-gray-700">{selectedClaim.adminRemarks}</p>
               </div>
             )}
+            {selectedClaim.managerRemarks && <div className="bg-amber-50 p-4 rounded-lg"><p className="text-xs text-gray-500 mb-1">Manager Remarks</p><p className="text-gray-700">{selectedClaim.managerRemarks}</p></div>}
 
-            {(selectedClaim.status === "pending" ||
+            {(["pending", "pending_admin"].includes(selectedClaim.status) ||
               selectedClaim.status === "under_review") && (
               <div className="flex gap-3 pt-4 border-t border-gray-100">
                 <button

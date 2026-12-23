@@ -23,7 +23,7 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ["admin", "employee"],
+      enum: ["admin", "manager", "employee"],
       default: "employee",
     },
     department: {
@@ -41,6 +41,19 @@ const userSchema = new mongoose.Schema(
     employeeId: {
       type: String,
       unique: true,
+    },
+    managerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+      validate: {
+        validator: async function (managerId) {
+          if (!managerId) return true;
+          const manager = await mongoose.model("User").findById(managerId).select("role isActive");
+          return Boolean(manager && manager.role === "manager" && manager.isActive);
+        },
+        message: "Assigned user must have the manager role",
+      },
     },
     avatar: {
       type: String,

@@ -1,5 +1,6 @@
 import Leave from "../models/Leave.js";
 import LeaveBalance from "../models/LeaveBalance.js";
+import User from "../models/User.js";
 
 // ============ EMPLOYEE CONTROLLERS ============
 
@@ -29,7 +30,7 @@ export const applyLeave = async (req, res) => {
     const actualEndDate = isHalfDay ? startDate : endDate;
     const overlapping = await Leave.findOne({
       employee: req.user._id,
-      status: { $in: ["pending", "approved"] },
+      status: { $in: ["pending", "pending_manager", "pending_admin", "approved"] },
       $or: [
         {
           startDate: { $lte: new Date(actualEndDate) },
@@ -89,6 +90,9 @@ export const applyLeave = async (req, res) => {
     // Create leave
     const leave = await Leave.create({
       employee: req.user._id,
+      managerId: req.user.managerId || null,
+      status: req.user.managerId ? "pending_manager" : "pending",
+      attachments: req.file ? req.file.filename : "",
       leaveType,
       startDate,
       endDate: isHalfDay ? startDate : endDate,
@@ -105,7 +109,7 @@ export const applyLeave = async (req, res) => {
 
     await leave.populate(
       "employee",
-      "firstName lastName email employeeId department",
+      "name email employeeId department",
     );
 
     res.status(201).json({
@@ -131,7 +135,8 @@ export const getMyLeaves = async (req, res) => {
 
     const total = await Leave.countDocuments(query);
     const leaves = await Leave.find(query)
-      .populate("reviewedBy", "firstName lastName")
+      .populate("reviewedBy", "name")
+      .populate("managerReviewedBy", "name")
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(parseInt(limit));
@@ -202,7 +207,7 @@ export const cancelLeave = async (req, res) => {
       });
     }
 
-    if (!["pending", "approved"].includes(leave.status)) {
+    if (!["pending", "pending_manager", "pending_admin", "approved"].includes(leave.status)) {
       return res.status(400).json({
         success: false,
         message: "Can only cancel pending or approved leaves",
@@ -221,7 +226,7 @@ export const cancelLeave = async (req, res) => {
     });
 
     if (balance) {
-      if (previousStatus === "pending") {
+      if (["pending", "pending_manager", "pending_admin"].includes(previousStatus)) {
         balance[leave.leaveType].pending = Math.max(
           0,
           balance[leave.leaveType].pending - leave.totalDays,
@@ -346,24 +351,31 @@ export const getAllLeaves = async (req, res) => {
     } = req.query;
 
     let query = {};
+    if (req.user.role === "manager") {
+      const teamIds = await User.find({ role: "employee", managerId: req.user._id }).distinct("_id");
+      query.employee = { $in: teamIds };
+      query.managerId = req.user._id;
+    }
     if (status) query.status = status;
     if (leaveType) query.leaveType = leaveType;
-    if (employee) query.employee = employee;
+    if (employee && req.user.role === "admin") query.employee = employee;
 
     // If department filter, find employees first
     if (department) {
-      const User = (await import("../models/User.js")).default;
       const employeeIds = await User.find({ department }).distinct("_id");
-      query.employee = { $in: employeeIds };
+      query.employee = req.user.role === "manager"
+        ? { $in: employeeIds.filter((id) => query.employee.$in.some((teamId) => teamId.equals(id))) }
+        : { $in: employeeIds };
     }
 
     const total = await Leave.countDocuments(query);
     const leaves = await Leave.find(query)
       .populate(
         "employee",
-        "firstName lastName email employeeId department designation",
+        "name email employeeId department designation",
       )
-      .populate("reviewedBy", "firstName lastName")
+      .populate("reviewedBy", "name")
+      .populate("managerReviewedBy", "name")
       .sort({ [sortBy]: order === "desc" ? -1 : 1 })
       .skip((page - 1) * limit)
       .limit(parseInt(limit));
@@ -386,7 +398,7 @@ export const getAllLeaves = async (req, res) => {
 // @route   PUT /api/leaves/:id/review
 export const reviewLeave = async (req, res) => {
   try {
-    const { status, adminRemarks } = req.body;
+    const { status, adminRemarks, managerRemarks, remarks } = req.body;
 
     if (!["approved", "rejected"].includes(status)) {
       return res.status(400).json({
@@ -404,11 +416,41 @@ export const reviewLeave = async (req, res) => {
       });
     }
 
-    if (leave.status !== "pending") {
+    const isManager = req.user.role === "manager";
+    if (isManager) {
+      const employee = await User.findById(leave.employee).select("managerId");
+      if (!employee || !employee.managerId || !employee.managerId.equals(req.user._id)) {
+        return res.status(403).json({ success: false, message: "Request is outside your assigned team" });
+      }
+    }
+
+    const allowed = isManager ? leave.status === "pending_manager" : ["pending", "pending_admin"].includes(leave.status);
+    if (!allowed) {
       return res.status(400).json({
         success: false,
-        message: "Can only review pending leaves",
+        message: isManager ? "Can only review requests awaiting manager review" : "Can only review requests awaiting admin review",
       });
+    }
+
+    const reviewRemarks = String(isManager ? (managerRemarks ?? remarks ?? "") : (adminRemarks ?? remarks ?? "")).trim();
+    if (reviewRemarks.length > 500) return res.status(400).json({ success: false, message: "Remarks must be 500 characters or fewer" });
+
+    if (isManager) {
+      leave.managerId = req.user._id;
+      leave.managerRemarks = reviewRemarks;
+      leave.managerReviewedBy = req.user._id;
+      leave.managerReviewedAt = new Date();
+      leave.approvalHistory.push({ reviewer: req.user._id, role: "manager", action: status, remarks: reviewRemarks });
+      leave.status = status === "approved" ? "pending_admin" : "rejected";
+      if (status === "rejected") {
+        const balance = await LeaveBalance.findOne({ employee: leave.employee, year: new Date(leave.startDate).getFullYear() });
+        if (balance) {
+          balance[leave.leaveType].pending = Math.max(0, balance[leave.leaveType].pending - leave.totalDays);
+          await balance.save();
+        }
+      }
+      await leave.save();
+      return res.json({ success: true, message: status === "approved" ? "Leave forwarded to Admin" : "Leave rejected", data: leave });
     }
 
     // Update leave balance
@@ -434,16 +476,17 @@ export const reviewLeave = async (req, res) => {
 
     // Update leave
     leave.status = status;
-    leave.adminRemarks = adminRemarks || "";
+    leave.adminRemarks = reviewRemarks;
+    leave.approvalHistory.push({ reviewer: req.user._id, role: "admin", action: status, remarks: reviewRemarks });
     leave.reviewedBy = req.user._id;
     leave.reviewedAt = new Date();
     await leave.save();
 
     await leave.populate(
       "employee",
-      "firstName lastName email employeeId department",
+      "name email employeeId department",
     );
-    await leave.populate("reviewedBy", "firstName lastName");
+    await leave.populate("reviewedBy", "name");
 
     res.json({
       success: true,
@@ -468,7 +511,7 @@ export const getLeaveDashboardStats = async (req, res) => {
       },
     });
 
-    const pendingLeaves = await Leave.countDocuments({ status: "pending" });
+    const pendingLeaves = await Leave.countDocuments({ status: { $in: ["pending", "pending_manager", "pending_admin"] } });
     const approvedLeaves = await Leave.countDocuments({
       status: "approved",
       createdAt: {
@@ -546,12 +589,12 @@ export const getLeaveDashboardStats = async (req, res) => {
       endDate: { $gte: today },
     }).populate(
       "employee",
-      "firstName lastName employeeId department designation",
+      "name employeeId department designation",
     );
 
     // Recent leave requests
     const recentLeaves = await Leave.find()
-      .populate("employee", "firstName lastName employeeId department")
+      .populate("employee", "name employeeId department")
       .sort({ createdAt: -1 })
       .limit(10);
 
@@ -602,9 +645,9 @@ export const getLeaveById = async (req, res) => {
     const leave = await Leave.findById(req.params.id)
       .populate(
         "employee",
-        "firstName lastName email employeeId department designation phone",
+        "name email employeeId department designation phone",
       )
-      .populate("reviewedBy", "firstName lastName email");
+      .populate("reviewedBy", "name email");
 
     if (!leave) {
       return res.status(404).json({
@@ -622,6 +665,14 @@ export const getLeaveById = async (req, res) => {
         success: false,
         message: "Not authorized to view this leave",
       });
+    }
+
+    if (req.user.role === "manager" && (!leave.managerId || !leave.managerId.equals(req.user._id))) {
+      return res.status(403).json({ success: false, message: "Not authorized to view this leave" });
+    }
+    if (req.user.role === "manager") {
+      const employee = await User.findById(leave.employee._id).select("managerId");
+      if (!employee?.managerId?.equals(req.user._id)) return res.status(403).json({ success: false, message: "Employee is no longer assigned to your team" });
     }
 
     res.json({ success: true, data: leave });
